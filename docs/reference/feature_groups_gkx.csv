@@ -1,111 +1,111 @@
-特征,GKX类别,会计块
-dolvol_126,2 流动性,False
-est_peg,4 估值与基本面,False
-ni_inc8q,4 估值与基本面,True
-roll_spread,2 流动性,False
-est_pe_ftm,4 估值与基本面,False
-capex_abn,4 估值与基本面,True
-amihud,2 流动性,False
-skew_21,3 风险,False
-f_score,4 估值与基本面,True
-beta_smb,3 风险,False
-rd_me,4 估值与基本面,True
-ap_beta5,3 风险,False
-capm_beta,3 风险,False
-ret_6_0,1 价格趋势,False
-ret_36_13,1 价格趋势,False
-ap_beta2,3 风险,False
-pb_chg_12,4 估值与基本面,False
-size,2 流动性,False
-turnover_20_ff_neutral,2 流动性,False
-reversal_20,1 价格趋势,False
-rvol_252,3 风险,False
-close_vwap_dev,1 价格趋势,False
-ap_beta1,3 风险,False
-momentum_12_1,1 价格趋势,False
-size2,2 流动性,False
-prc_high_252,1 价格趋势,False
-amihud_vwap,2 流动性,False
-turn_std_21,2 流动性,False
-ivol,3 风险,False
-rd_at,4 估值与基本面,True
-sale_inv,4 估值与基本面,True
-turnover_20_ff,2 流动性,False
-sale_rec,4 估值与基本面,True
-ap_beta4,3 风险,False
-amihud_neutral,2 流动性,False
-ope_be,4 估值与基本面,True
-saleq_su,4 估值与基本面,True
-ps_liq_beta,2 流动性,False
-ret_12_7,1 价格趋势,False
-beta_hml,3 风险,False
-ret_6_1,1 价格趋势,False
-ap_beta3,3 风险,False
-rd_sale,4 估值与基本面,True
-age,2 流动性,False
-ret_2_1,1 价格趋势,False
-qmj_prof,4 估值与基本面,True
-niq_su,4 估值与基本面,True
-ocf_ni,4 估值与基本面,True
-ff3_betas,3 风险,False
-zero_trades_252,2 流动性,False
-ret_3_1,1 价格趋势,False
-rvol_21,3 风险,False
-pi_nix,4 估值与基本面,True
-netmargin,4 估值与基本面,True
-ret_9_1,1 价格趋势,False
-volatility_30,3 风险,False
-gp_at,4 估值与基本面,True
-debt_me,4 估值与基本面,True
-ebit_sale,4 估值与基本面,True
-taccruals_ni,4 估值与基本面,True
-turnover_20_neutral,2 流动性,False
-fcf_me,4 估值与基本面,True
-high_low_range,2 流动性,False
-turnover_20,2 流动性,False
-ni_be,4 估值与基本面,True
-oaccruals_at,4 估值与基本面,True
-rmax5_21,1 价格趋势,False
-amihud_zero_adj,2 流动性,False
-ep_lsy,4 估值与基本面,False
-dsale_drec,4 估值与基本面,True
-ocf_at,4 估值与基本面,True
-ocf_debt,4 估值与基本面,True
-cs_spread,2 流动性,False
-pe_ttm,4 估值与基本面,False
-sale_gr1,4 估值与基本面,True
-ev_ebitda,4 估值与基本面,False
-niq_at,4 估值与基本面,True
-pe1,4 估值与基本面,False
-ep,4 估值与基本面,False
-cfp,4 估值与基本面,True
-rmax1_21,1 价格趋势,False
-dsale_dinv,4 估值与基本面,True
-ev2_neutral,4 估值与基本面,False
-at_gr1,4 估值与基本面,True
-overnight_ret,1 价格趋势,False
-tax_gr1a,4 估值与基本面,True
-be_gr1a,4 估值与基本面,True
-debt_gr1,4 估值与基本面,True
-cash_at,4 估值与基本面,True
-dsale_dsga,4 估值与基本面,True
-netdebt_me,4 估值与基本面,True
-ni_gr1,4 估值与基本面,True
-dividend_yield,4 估值与基本面,False
-cash_gr1a,4 估值与基本面,True
-sale_at,4 估值与基本面,True
-ps_gamma,2 流动性,False
-sp,4 估值与基本面,False
-capx_gr1a,4 估值与基本面,True
-caliq_cl,4 估值与基本面,True
-inv_gr1a,4 估值与基本面,True
-ca_cl,4 估值与基本面,True
-rec_gr1a,4 估值与基本面,True
-lev,4 估值与基本面,True
-bm,4 估值与基本面,False
-capx_at,4 估值与基本面,True
-amihud_zero_adj_neutral,2 流动性,False
-ps_ttm,4 估值与基本面,False
-pb,4 估值与基本面,False
-noa_at,4 估值与基本面,True
-debtlt_gr1a,4 估值与基本面,True
+特征,GKX类别,会计块,来源类别,来源,出处记录
+dolvol_126,2 流动性,False,文献,JKP dolvol_126d,代码[gkx]+JKP对照表
+est_peg,4 估值与基本面,False,数据商定义,Choice ESTPEG（分析师一致预期）,代码docstring
+ni_inc8q,4 估值与基本面,True,文献,JKP ni_inc8q,JKP对照表（名称对应，定义未逐条核原文）
+roll_spread,2 流动性,False,文献,Roll (1984),代码docstring+FACTORS.md
+est_pe_ftm,4 估值与基本面,False,数据商定义,Choice ESTPEFTM（分析师一致预期）,代码docstring
+capex_abn,4 估值与基本面,True,文献,JKP capex_abn,JKP对照表（名称对应，定义未逐条核原文）
+amihud,2 流动性,False,文献,Amihud (2002)；JKP ami_126d（窗口不同）,代码docstring+FACTORS.md+JKP对照表
+skew_21,3 风险,False,文献,日收益偏度（JKP rskew_21d）,未记录，本次凭记忆补，待核
+f_score,4 估值与基本面,True,文献,Piotroski (2000)；JKP f_score,代码docstring+JKP对照表
+beta_smb,3 风险,False,文献,Fama & French (1993) 载荷,FACTORS.md
+rd_me,4 估值与基本面,True,文献,JKP rd_me,JKP对照表（名称对应，定义未逐条核原文）
+ap_beta5,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
+capm_beta,3 风险,False,文献,CAPM β；JKP beta_60m（窗口不同）,FACTORS.md+JKP对照表
+ret_6_0,1 价格趋势,False,文献,JKP ret_6_0,代码[gkx]+JKP对照表
+ret_36_13,1 价格趋势,False,文献,De Bondt & Thaler (1985),代码[gkx]
+ap_beta2,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
+pb_chg_12,4 估值与基本面,False,框架自定义,PB 12 月变化率,代码docstring
+size,2 流动性,False,文献,市值（Banz 1981；Fama & French 1993）,未记录，本次凭记忆补，待核
+turnover_20_ff_neutral,2 流动性,False,文献改造,turnover_20_ff + 流通市值中性化,代码docstring
+reversal_20,1 价格趋势,False,文献改造,JKP ret_1_0（20 交易日）,JKP对照表
+rvol_252,3 风险,False,文献,JKP rvol_252d,代码[gkx]
+close_vwap_dev,1 价格趋势,False,框架自定义,收盘相对 VWAP 偏离（本框架独有）,代码docstring
+ap_beta1,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
+momentum_12_1,1 价格趋势,False,文献,JKP ret_12_1,JKP对照表
+size2,2 流动性,False,文献改造,size 改流通市值口径,代码docstring
+prc_high_252,1 价格趋势,False,文献,George & Hwang (2004)；JKP prc_highprc_252d,代码[gkx]+JKP对照表
+amihud_vwap,2 流动性,False,文献改造,Amihud (2002) 改用 VWAP 日收益（本框架独有）,代码docstring
+turn_std_21,2 流动性,False,文献,"Chordia, Subrahmanyam & Anshuman (2001)",代码docstring
+ivol,3 风险,False,文献,特质波动率（FF3 残差）；对照表映射 JKP ivol_capm_252d，口径不同,FACTORS.md+JKP对照表
+rd_at,4 估值与基本面,True,框架自定义,研发/总资产,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+sale_inv,4 估值与基本面,True,框架自定义,存货周转率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+turnover_20_ff,2 流动性,False,文献改造,turnover_20 改自由流通口径（聚源）,代码docstring
+sale_rec,4 估值与基本面,True,框架自定义,应收周转率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+ap_beta4,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
+amihud_neutral,2 流动性,False,文献改造,Amihud (2002) + 流通市值中性化,代码docstring
+ope_be,4 估值与基本面,True,文献,JKP ope_be,JKP对照表（名称对应，定义未逐条核原文）
+saleq_su,4 估值与基本面,True,文献,JKP saleq_su,JKP对照表（名称对应，定义未逐条核原文）
+ps_liq_beta,2 流动性,False,文献,Pástor & Stambaugh (2003),FACTORS.md
+ret_12_7,1 价格趋势,False,文献,JKP ret_12_7,代码[gkx]+JKP对照表
+beta_hml,3 风险,False,文献,Fama & French (1993) 载荷,FACTORS.md
+ret_6_1,1 价格趋势,False,文献,JKP ret_6_1,代码[gkx]+JKP对照表
+ap_beta3,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
+rd_sale,4 估值与基本面,True,文献,JKP rd_sale,JKP对照表（名称对应，定义未逐条核原文）
+age,2 流动性,False,文献,JKP age,代码[gkx]+JKP对照表
+ret_2_1,1 价格趋势,False,文献,JKP ret_2_1,代码[gkx]
+qmj_prof,4 估值与基本面,True,文献,JKP qmj_prof,JKP对照表（名称对应，定义未逐条核原文）
+niq_su,4 估值与基本面,True,文献,JKP niq_su,JKP对照表（名称对应，定义未逐条核原文）
+ocf_ni,4 估值与基本面,True,框架自定义,经营现金流/净利,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+ff3_betas,3 风险,False,文献,Fama & French (1993) 回归的 β_mkt,FACTORS.md
+zero_trades_252,2 流动性,False,文献,Liu (2006)；JKP zero_trades_252d,代码[gkx]+JKP对照表
+ret_3_1,1 价格趋势,False,文献,JKP ret_3_1,代码[gkx]
+rvol_21,3 风险,False,文献,JKP rvol_21d,代码[gkx]+JKP对照表
+pi_nix,4 估值与基本面,True,文献,JKP pi_nix,JKP对照表（名称对应，定义未逐条核原文）
+netmargin,4 估值与基本面,True,框架自定义,净利率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+ret_9_1,1 价格趋势,False,文献,JKP ret_9_1,代码[gkx]+JKP对照表
+volatility_30,3 风险,False,文献改造,已实现波动率，30 日窗口（同 JKP rvol_21d 构造）,未记录，本次凭记忆补，待核
+gp_at,4 估值与基本面,True,文献,毛利/总资产（Novy-Marx 2013 GPA；JKP 清单为 gp_bev）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+debt_me,4 估值与基本面,True,文献,JKP debt_me,JKP对照表（名称对应，定义未逐条核原文）
+ebit_sale,4 估值与基本面,True,文献,JKP ebit_sale,JKP对照表（名称对应，定义未逐条核原文）
+taccruals_ni,4 估值与基本面,True,文献,JKP taccruals_ni,JKP对照表（名称对应，定义未逐条核原文）
+turnover_20_neutral,2 流动性,False,文献改造,turnover_20 + 流通市值中性化,代码docstring
+fcf_me,4 估值与基本面,True,文献,自由现金流/市值（JKP fcf_me，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+high_low_range,2 流动性,False,框架自定义,日内振幅均值，与 cs_spread 同源不做价差推断,代码docstring
+turnover_20,2 流动性,False,文献改造,JKP turnover_126d（窗口 20 日）,JKP对照表
+ni_be,4 估值与基本面,True,文献,JKP ni_be,JKP对照表（名称对应，定义未逐条核原文）
+oaccruals_at,4 估值与基本面,True,文献,Sloan (1996)；JKP oaccruals_at,代码docstring+JKP对照表
+rmax5_21,1 价格趋势,False,文献,JKP rmax5_21d,代码[gkx]
+amihud_zero_adj,2 流动性,False,文献改造,Amihud 零交易日调整（疑 Kang & Zhang 2014 AdjILLIQ）,未记录，本次凭记忆补，待核
+ep_lsy,4 估值与基本面,False,文献,"Liu, Stambaugh & Yuan (2019)",代码docstring
+dsale_drec,4 估值与基本面,True,文献,JKP dsale_drec,JKP对照表（名称对应，定义未逐条核原文）
+ocf_at,4 估值与基本面,True,文献,JKP ocf_at,JKP对照表（名称对应，定义未逐条核原文）
+ocf_debt,4 估值与基本面,True,文献,JKP ocf_debt,JKP对照表（名称对应，定义未逐条核原文）
+cs_spread,2 流动性,False,文献,Corwin & Schultz (2012),代码docstring+FACTORS.md
+pe_ttm,4 估值与基本面,False,文献改造,JKP ni_me 的倒数形式（Choice PETTM）,未记录，本次凭记忆补，待核
+sale_gr1,4 估值与基本面,True,文献,JKP sale_gr1,JKP对照表（名称对应，定义未逐条核原文）
+ev_ebitda,4 估值与基本面,False,数据商定义,Choice EVTOEBITDA（概念近 JKP ebitda_mev 的倒数）,代码docstring
+niq_at,4 估值与基本面,True,文献,JKP niq_at,JKP对照表（名称对应，定义未逐条核原文）
+pe1,4 估值与基本面,False,数据商定义,Choice PE（最近年报静态）,代码docstring
+ep,4 估值与基本面,False,文献,JKP ni_me,代码[gkx]+JKP对照表
+cfp,4 估值与基本面,True,文献,经营现金流/市值（JKP ocf_me，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+rmax1_21,1 价格趋势,False,文献,"Bali, Cakici & Whitelaw (2011)；JKP rmax1_21d",代码[gkx]+JKP对照表
+dsale_dinv,4 估值与基本面,True,文献,JKP dsale_dinv,JKP对照表（名称对应，定义未逐条核原文）
+ev2_neutral,4 估值与基本面,False,框架自定义,log(EV 剔除货币资金) + 流通市值中性化,代码docstring
+at_gr1,4 估值与基本面,True,文献,JKP at_gr1,JKP对照表（名称对应，定义未逐条核原文）
+overnight_ret,1 价格趋势,False,框架自定义,"隔夜收益月均（相关文献如 Lou, Polk & Skouras 2019）",未记录，本次凭记忆补，待核
+tax_gr1a,4 估值与基本面,True,文献,JKP tax_gr1a,JKP对照表（名称对应，定义未逐条核原文）
+be_gr1a,4 估值与基本面,True,文献,JKP be_gr1a,JKP对照表（名称对应，定义未逐条核原文）
+debt_gr1,4 估值与基本面,True,文献,JKP debt_gr1,JKP对照表（名称对应，定义未逐条核原文）
+cash_at,4 估值与基本面,True,文献,现金/总资产（JKP 有同名，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+dsale_dsga,4 估值与基本面,True,文献,JKP dsale_dsga,JKP对照表（名称对应，定义未逐条核原文）
+netdebt_me,4 估值与基本面,True,文献,JKP netdebt_me,JKP对照表（名称对应，定义未逐条核原文）
+ni_gr1,4 估值与基本面,True,框架自定义,归母净利增长,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+dividend_yield,4 估值与基本面,False,文献,JKP div12m_me,JKP对照表
+cash_gr1a,4 估值与基本面,True,文献,JKP cash_gr1a,JKP对照表（名称对应，定义未逐条核原文）
+sale_at,4 估值与基本面,True,文献,总资产周转率（JKP at_turnover，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+ps_gamma,2 流动性,False,文献,Pástor & Stambaugh (2003),FACTORS.md
+sp,4 估值与基本面,False,文献,JKP sale_me,代码[gkx]+JKP对照表
+capx_gr1a,4 估值与基本面,True,文献,JKP capx_gr1a,JKP对照表（名称对应，定义未逐条核原文）
+caliq_cl,4 估值与基本面,True,文献,JKP caliq_cl,JKP对照表（名称对应，定义未逐条核原文）
+inv_gr1a,4 估值与基本面,True,文献,JKP inv_gr1a,JKP对照表（名称对应，定义未逐条核原文）
+ca_cl,4 估值与基本面,True,文献,JKP ca_cl,JKP对照表（名称对应，定义未逐条核原文）
+rec_gr1a,4 估值与基本面,True,框架自定义,应收增长,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+lev,4 估值与基本面,True,框架自定义,资产负债率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+bm,4 估值与基本面,False,文献,Fama & French (1993)；JKP be_me,代码docstring+JKP对照表
+capx_at,4 估值与基本面,True,框架自定义,资本支出/总资产,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+amihud_zero_adj_neutral,2 流动性,False,文献改造,amihud_zero_adj + 流通市值中性化,未记录，本次凭记忆补，待核
+ps_ttm,4 估值与基本面,False,文献改造,JKP sale_me 的倒数形式（Choice PSTTM）,未记录，本次凭记忆补，待核
+pb,4 估值与基本面,False,文献改造,be_me 的倒数形式（Choice PB）,未记录，本次凭记忆补，待核
+noa_at,4 估值与基本面,True,文献,JKP noa_at,JKP对照表（名称对应，定义未逐条核原文）
+debtlt_gr1a,4 估值与基本面,True,文献,JKP debtlt_gr1a,JKP对照表（名称对应，定义未逐条核原文）
