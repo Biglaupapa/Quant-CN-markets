@@ -91,7 +91,7 @@ cash_at,4 估值与基本面,True,文献,现金/总资产（JKP 有同名，待�
 dsale_dsga,4 估值与基本面,True,文献,JKP dsale_dsga,JKP对照表（名称对应，定义未逐条核原文）
 netdebt_me,4 估值与基本面,True,文献,JKP netdebt_me,JKP对照表（名称对应，定义未逐条核原文）
 ni_gr1,4 估值与基本面,True,框架自定义,归母净利增长,不在 JKP 对照清单；未记录，本次凭记忆补，待核
-dividend_yield,4 估值与基本面,False,文献,JKP div12m_me,JKP对照表
+dividend_yield,4 估值与基本面,False,文献,JKP div12m_me；2026-10-10 起数据为财汇 LYDY（滚动 12 个月按除息日）,JKP对照表+代码docstring
 cash_gr1a,4 估值与基本面,True,文献,JKP cash_gr1a,JKP对照表（名称对应，定义未逐条核原文）
 sale_at,4 估值与基本面,True,文献,总资产周转率（JKP at_turnover，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 ps_gamma,2 流动性,False,文献,Pástor & Stambaugh (2003),FACTORS.md
@@ -109,3 +109,8 @@ ps_ttm,4 估值与基本面,False,文献改造,JKP sale_me 的倒数形式（Cho
 pb,4 估值与基本面,False,文献改造,be_me 的倒数形式（Choice PB）,未记录，本次凭记忆补，待核
 noa_at,4 估值与基本面,True,文献,JKP noa_at,JKP对照表（名称对应，定义未逐条核原文）
 debtlt_gr1a,4 估值与基本面,True,文献,JKP debtlt_gr1a,JKP对照表（名称对应，定义未逐条核原文）
+ep_fwd_hist,4 估值与基本面,False,数据商定义,聚源 ForwardPEHR（动态 PE，历史季节占比外推）取倒数,代码docstring；Database 登记表 §四
+cfp_fwd_hist,4 估值与基本面,False,数据商定义,聚源 ForwardPCFHR（动态市现率，经营现金流）取倒数,代码docstring；Database 登记表 §四
+ncfp_ttm,4 估值与基本面,False,数据商定义,聚源 PCFSTTM（市现率，现金净增加额 TTM）取倒数,代码docstring；Database 登记表 §四
+pe_rev_cagr3y,4 估值与基本面,False,数据商定义,聚源 PETTMToORRate（PE TTM ÷ 营收三年复合增速）,代码docstring；Database 登记表 §四
+dy_cal_lyr,4 估值与基本面,False,数据商定义,聚源 DividendRatioLYR（上一日历年按除息日）,代码docstring；Database 登记表 §四

@@ -119,7 +119,20 @@ DATABASE_FIELD_MAP = {
     # 市盈率（最新报告期年化、扣非；财汇 PEMRQNPAAEI）——仅作对照，不进因子
     "pe_mrq_deducted":  "../../vendor/caihui/wide/pe_mrq_deducted_caihui.csv",
     "pb":               "pb.csv",               # 市净率（Choice PB）
-    "dividend_ratio":   "dividend_ratio.csv",   # 股息率（Choice LASTESTDIVIDEND，%）
+    # ⚠️ Choice LASTESTDIVIDEND 实为「最近一次分红每股 ÷ 当前股价」，停止分红后一直沿用（2026-10-10 实测），
+    #    不是 TTM 股息率。2026-10-11 Louis 决定：数据保留、**不用于任何因子**（原因见 FACTORS.md §14）；
+    #    dividend_yield 用下面的财汇滚动口径
+    "dividend_ratio":   "dividend_ratio.csv",   # 最近一次分红收益率（Choice LASTESTDIVIDEND，%）——仅存档，不进因子
+    # 股息率，滚动 12 个月按除息日（财汇 tq_sk_finindic.LYDY，%；不分红记 NULL）→ dividend_yield（2026-10-10）
+    "dividend_ttm":     "../../vendor/caihui/wide/dividend_yield_ttm_caihui.csv",
+    # ── 聚源估值表新口径（dz_dindicesforvaluation，2026-10-10 接入；隐含市值 = market_value 口径）──
+    # 口径与选取见 Database/docs/【登记】指标权威来源.md §四、Quant/docs/【方案】聚源估值新口径候选因子.md
+    # 生成：cd ~/MyProjects/Database && python3 src/jydb_extract.py --what valuation（需 VPN）
+    "pe_fwd_hist":      "../../vendor/jydb/pe_fwd_hist_jydb.csv",        # 动态 PE（历史季节占比外推）
+    "pcf_ocf_fwd_hist": "../../vendor/jydb/pcf_ocf_fwd_hist_jydb.csv",   # 动态市现率（经营现金流）
+    "pcf_ncf_ttm":      "../../vendor/jydb/pcf_ncf_ttm_jydb.csv",        # 市现率（现金净增加额，TTM）
+    "pe_to_rev_cagr3y": "../../vendor/jydb/pe_to_rev_cagr3y_jydb.csv",   # PE TTM ÷ 营收三年复合增速
+    "dividend_cal_lyr": "../../vendor/jydb/dividend_ratio_cal_lyr_jydb.csv",  # 股息率：上一日历年按除息日（%，不分红记 0）
     "ps_ttm":           "ps_ttm.csv",           # 市销率 TTM（Choice PSTTM）
     "ev2":              "ev2.csv",              # 企业价值(剔除货币资金)，单位：元
     "ev_ebitda":        "ev_ebitda.csv",        # 企业倍数 EV2/EBITDA

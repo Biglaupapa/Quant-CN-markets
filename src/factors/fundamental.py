@@ -10,7 +10,7 @@
 #   pe1              市盈率（月末截面，无中性化）
 #                    ⚠️ 名字是历史遗留，2026-08-17 起实为 Choice PE（静态口径），
 #                       不再是原 Datayes 的单季年化动态 PE。详见 calc_pe1 docstring
-#   dividend_yield   股息率（月末截面，无中性化）
+#   dividend_yield   股息率 TTM（月末截面，无中性化；2026-10-10 起财汇滚动 12 个月）
 #   size             市值因子 log(总市值)（月末截面，无中性化）
 #                    → 数据源：market_value
 #   size2            流通市值因子 log(流通市值)（月末截面，无中性化）
@@ -23,6 +23,12 @@
 #   est_pe_ftm       预测市盈率（未来12月，月末截面，无中性化）⚠️ 覆盖仅约 51%
 #   est_peg          预测 PEG（月末截面，无中性化）⚠️ 覆盖仅约 51%
 #   ev2_neutral      log(企业价值剔除货币资金)（月末截面，**流通市值中性化**）
+#
+#   ── 2026-10-10 股息率改源 + 聚源估值新口径 ─────────────────────────────────
+#   dividend_yield       改为财汇 LYDY（滚动 12 个月按除息日），不分红补 0
+#   （dividend_yield_last 2026-10-11 删除：Choice LASTESTDIVIDEND 不用于任何因子，数据保留，原因见 FACTORS.md §14）
+#   ep_fwd_hist / cfp_fwd_hist / ncfp_ttm / pe_rev_cagr3y / dy_cal_lyr（聚源）
+#   （dy_rpt_lyr 2026-10-11 删除：报告期口径 1–3 月截面 94%~96% 为 0，无法排序）
 #
 # 中性化说明：
 #   net_profit_yoy 做流通市值+行业双重中性化
@@ -222,18 +228,26 @@ def calc_dividend_yield(
     end: Optional[str] = None,
 ) -> pd.DataFrame:
     """
-    股息率 TTM 因子：月末截面值，越高代表股息越丰厚。
-    无中性化。
+    股息率 TTM 因子：过去 12 个月按除息日累计派现 ÷ 市值（%），月末截面，越高越好。无中性化。
 
-    数据：dividend_ratio [db: dividend_ratio.csv]（Datayes，2004+）
+    数据：dividend_ttm（财汇 tq_sk_finindic.LYDY；2026-10-10 起，Louis 决定）。
+    字段名像「上年股息率」，实测是滚动 12 个月按除息日（Database 登记表 §四）；按每股口径计，
+    与 market_value 市值标准一致。对应 JKP div12m_me。
+
+    **不分红 = 0**：财汇对不分红记 NULL。同表 a_market_value（tq_sk_finindic.TOTMKTCAP）
+    当日非空 = 当日有估值记录，此时 NULL 补 0；两者都空则保持 NaN（同源判据，不跨源）。
+
+    2026-10-10 之前读 Choice LASTESTDIVIDEND，实为「最近一次分红收益率」且停止分红后沿用，
+    与本因子定义不符；该数据保留但不用于任何因子（2026-10-11 Louis 决定，原因见 FACTORS.md §14）。
     """
-    data = load_data(["dividend_ratio"], start=start, end=end)
-    div = data.get("dividend_ratio")
+    data = load_data(["dividend_ttm", "a_market_value"], start=start, end=end)
+    div, amv = data.get("dividend_ttm"), data.get("a_market_value")
 
-    if div is None:
-        warnings.warn("[fundamental] calc_dividend_yield: 缺少 dividend_ratio 数据")
+    if div is None or amv is None:
+        warnings.warn("[fundamental] calc_dividend_yield: 缺少 dividend_ttm / a_market_value 数据")
         return pd.DataFrame()
 
+    div = div.reindex_like(amv).where(lambda d: d.notna() | amv.isna(), 0.0)
     mask  = build_investable_mask(start=start, end=end, freq="D")
     div_m = to_monthly(apply_universe(div, mask), method="last")
 
@@ -532,3 +546,72 @@ def calc_ev2_neutral(
         neutralize="size",
         log_mktcap=log_mktcap,
     )
+
+
+# -----------------------------------------------------------------------------
+# 2026-10-10 聚源估值表新口径（dz_dindicesforvaluation，数据商定义）
+#   选取与口径：Quant/docs/【方案】聚源估值新口径候选因子.md；
+#   时点核验：Database/docs/【核验】聚源估值表时点.md（按公告日生效，TTM 类在业绩快报日即更新）；
+#   隐含市值 = 聚源 TotalMV = Choice market_value 口径（月末 400 只 99.7% 一致）。
+#   统一规则沿用现有估值因子：盈利类负值置 NaN（同 ep）、现金流类保留负号（同 cfp）、
+#   增长调整类负值置 NaN（同 est_peg）、不中性化。
+# -----------------------------------------------------------------------------
+
+def _jydb_monthly(field: str, start, end, name: str) -> Optional[pd.DataFrame]:
+    x = load_data([field], start=start, end=end).get(field)
+    if x is None:
+        warnings.warn(f"[fundamental] {name}: 缺少 {field} 数据")
+        return None
+    mask = build_investable_mask(start=start, end=end, freq="D")
+    return to_monthly(apply_universe(x, mask), method="last")
+
+
+def calc_ep_fwd_hist(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
+    """
+    动态盈利收益率：1 / 动态 PE，动态 PE 的全年盈利 = 已披露累计盈利按历史季节占比外推。
+    与 ep（TTM）、ep_lsy（扣非 TTM）、est_pe_ftm（分析师预期）口径不同；与 ep 截面秩相关 0.84。
+    负值（外推亏损）置 NaN，同 ep。数据：pe_fwd_hist（聚源 ForwardPEHR）。
+    """
+    x = _jydb_monthly("pe_fwd_hist", start, end, "ep_fwd_hist")
+    return pd.DataFrame() if x is None else preprocess(1.0 / x.where(x > 0))
+
+
+def calc_cfp_fwd_hist(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
+    """
+    动态经营现金流收益率：1 / 动态市现率（经营现金流，历史季节占比外推全年）。
+    与 cfp（TTM，财汇报表 ÷ Choice 市值）截面秩相关 0.36。保留负号，同 cfp。
+    数据：pcf_ocf_fwd_hist（聚源 ForwardPCFHR）。
+    """
+    x = _jydb_monthly("pcf_ocf_fwd_hist", start, end, "cfp_fwd_hist")
+    return pd.DataFrame() if x is None else preprocess((1.0 / x).where(np.isfinite(1.0 / x)))
+
+
+def calc_ncfp_ttm(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
+    """
+    现金净增加额收益率：1 / 市现率（现金及现金等价物净增加额，TTM）。
+    与 cfp（经营现金流口径）截面秩相关仅 0.14。保留负号，同 cfp。
+    数据：pcf_ncf_ttm（聚源 PCFSTTM）。
+    """
+    x = _jydb_monthly("pcf_ncf_ttm", start, end, "ncfp_ttm")
+    return pd.DataFrame() if x is None else preprocess((1.0 / x).where(np.isfinite(1.0 / x)))
+
+
+def calc_pe_rev_cagr3y(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
+    """
+    PE TTM ÷ 营业收入三年复合增长率（成长调整估值，类 PEG，用历史实际营收增长）。
+    越小越便宜。负值（PE 或增速为负）置 NaN，同 est_peg。与 ep 截面秩相关 −0.65。
+    数据：pe_to_rev_cagr3y（聚源 PETTMToORRate）。
+    """
+    x = _jydb_monthly("pe_to_rev_cagr3y", start, end, "pe_rev_cagr3y")
+    return pd.DataFrame() if x is None else preprocess(x.where(x > 0))
+
+
+def calc_dy_cal_lyr(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
+    """
+    股息率（上一日历年）：上一日历年按除息日累计派现 ÷ 市值（%），1 月初换年。
+    与 dividend_yield（滚动 12 个月）的差别是窗口按日历年。聚源不分红记 0。
+    数据：dividend_cal_lyr（聚源 DividendRatioLYR）。
+    """
+    x = _jydb_monthly("dividend_cal_lyr", start, end, "dy_cal_lyr")
+    return pd.DataFrame() if x is None else preprocess(x)
+

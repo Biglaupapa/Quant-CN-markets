@@ -145,7 +145,13 @@ FACTOR_DIRECTIONS = {
     "bm":                        +1,   # B/M 越高 = 价值股，正向因子
     "pe_ttm":                    -1,   # PE 越低 = 价值股（低PE好）
     "pe1":                       -1,   # ⚠️ 现为 Choice PE（静态口径），非原动态 PE
-    "dividend_yield":            +1,   # 股息率越高越好
+    "dividend_yield":            +1,   # 股息率越高越好（2026-10-10 起财汇滚动 12 个月）
+    # 2026-10-10 聚源估值新口径（先按经济逻辑设，跑完回填）
+    "ep_fwd_hist":               +1,   # 收益率形式，越高越便宜
+    "cfp_fwd_hist":              +1,
+    "ncfp_ttm":                  +1,
+    "pe_rev_cagr3y":             -1,   # 类 PEG，越低越便宜（est_peg 实测反向，此处待验证）
+    "dy_cal_lyr":                +1,
     "ps_ttm":                    -1,   # PS 越低 = 越便宜
     "ev_ebitda":                 -1,   # 企业倍数越低 = 越便宜
     "est_pe_ftm":                -1,   # 预测 PE 越低 = 越便宜
@@ -230,7 +236,13 @@ FACTOR_FLAGS = {
     "bm":                        True,   # 账面市值比 log(1/PB)（无中性化，正向因子）
     "pe_ttm":                    True,   # 市盈率 TTM（无中性化）
     "pe1":                       True,   # 市盈率（⚠️ 现为 Choice PE 静态口径）
-    "dividend_yield":            True,   # 股息率 TTM（无中性化）
+    "dividend_yield":            True,   # 股息率 TTM（无中性化；2026-10-10 起财汇 LYDY 滚动 12 个月）
+    # ── ★ 2026-10-10 聚源估值新口径（数据商定义，见 docs/【方案】聚源估值新口径候选因子.md）──
+    "ep_fwd_hist":               True,   # 动态 EP（历史季节占比外推）
+    "cfp_fwd_hist":              True,   # 动态经营现金流收益率
+    "ncfp_ttm":                  True,   # 现金净增加额 TTM / 市值
+    "pe_rev_cagr3y":             True,   # PE TTM ÷ 营收三年复合增速
+    "dy_cal_lyr":                True,   # 股息率：上一日历年按除息日
     "ps_ttm":                    True,   # 市销率 TTM（无中性化）
     "ev_ebitda":                 True,   # 企业倍数 EV2/EBITDA（无中性化）
     "est_pe_ftm":                True,   # 预测 PE 未来12月（无中性化）⚠️ 覆盖约 51%
@@ -424,6 +436,8 @@ def _get_factor_func(factor_name: str):
         calc_dividend_yield, calc_size, calc_size2, calc_net_profit_yoy,
         calc_ps_ttm, calc_ev_ebitda, calc_est_pe_ftm, calc_est_peg,
         calc_ev2_neutral,
+        calc_ep_fwd_hist, calc_cfp_fwd_hist, calc_ncfp_ttm,
+        calc_pe_rev_cagr3y, calc_dy_cal_lyr,
     )
 
     mapping = {
@@ -470,6 +484,11 @@ def _get_factor_func(factor_name: str):
         "est_pe_ftm":                calc_est_pe_ftm,
         "est_peg":                   calc_est_peg,
         "ev2_neutral":               calc_ev2_neutral,
+        "ep_fwd_hist":               calc_ep_fwd_hist,
+        "cfp_fwd_hist":              calc_cfp_fwd_hist,
+        "ncfp_ttm":                  calc_ncfp_ttm,
+        "pe_rev_cagr3y":             calc_pe_rev_cagr3y,
+        "dy_cal_lyr":                calc_dy_cal_lyr,
     }
 
     # ── 特征扩充（expansion.py）：函数名统一为 calc_<因子名> ──────────────
