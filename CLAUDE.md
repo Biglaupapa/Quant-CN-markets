@@ -105,7 +105,9 @@ Quant/                       # git 跟踪：仅 src/ + 项目文件（数据/结
 | `trade_status` | `status.csv` | 股票池过滤（1=有成交，0=停牌） |
 | `float_shares` | `free_float_shares.csv` | 市值中性化 |
 | `market_value` / `neg_market_value` | 对应 csv | Size / Size2 因子 |
-| `dividend_ratio` | `dividend_ratio.csv` | 股息率因子（= `LASTESTDIVIDEND`，2026-08-17 切换） |
+| `dividend_ratio` | `dividend_ratio.csv` | ⚠️ Choice `LASTESTDIVIDEND` = 最近一次分红收益率（停分红后沿用），**2026-10-11 起不用于任何因子**，仅存档 |
+| `dividend_ttm` | `../../vendor/jydb/dividend_ratio_ttm_jydb.csv` | **`dividend_yield` 现行数据**（2026-10-12 起）：聚源 `DividendRatio`，滚动 12 月按除息日；财汇 `LYDY` 版为 `dividend_ttm_caihui`，仅印证 |
+| `pe_fwd_hist` / `pcf_ocf_fwd_hist` / `pcf_ncf_ttm` / `pe_to_rev_cagr3y` / `dividend_cal_lyr` | `../../vendor/jydb/*_jydb.csv` | 聚源估值新口径（2026-10-10），见下「2026-10-10 ~ 12」 |
 | `pb` | `pb.csv` | PB / BM 因子（= `PB`，2026-08-17 切换） |
 | `pe_ttm` | `pe_ttm.csv` | PE 因子（= `PETTM`，2026-08-17 切换） |
 | `pe1` | **`pe.csv`** | PE 因子（= `PE`，2026-08-17 切换）⚠️ 键名是历史遗留，见下 |
@@ -267,6 +269,16 @@ BACKTEST_CONFIG = {
 | §二十六 | 神经网络 NN1–NN5（#38，GKX 设置，PyTorch） | 与 PLS / ENet 相当或略好（g 关 NN2 2.38），浅层最好；对合成 β 仅约 0.55，α 约 20% |
 | §二十五 | B 类：#20 / #14 量化后维持现状；#9 PLS / ENet；#33 组重要性新划分；#37 常数预测按不持仓计 | PLS / ENet 夏普 1.7–2.2 且 R² 为正；流动性组仍第一，g 开估值组上升 |
 | §二十四 | ML 划分按 LWZ（9 / 3 年，样本外 2019 起）、#23 特征历史门槛、#36 分组标签锚定两端、删除 `free_float_ratio` / `float_shares_chg` | OLS-H R² −40% → −0.14%；所有因子 G1 / G5 每月非空、其余 109 因子不变；近年合成 0.85 / ML 1.8 |
+
+### ★ 2026-10-10 ~ 12 变更（详见 Database `docs/【记录】2026-10-09~12 会话修订.md`）
+
+- **`dividend_yield` 数据源**：Choice `LASTESTDIVIDEND`（非股息率）→ 10-10 财汇 `LYDY` → **10-12 聚源 `DividendRatio`（现行）**。
+  财汇 2007–2009 漏记（2007 月末有值 32% vs 48%），补 0 规则会把漏记变成「不分红」。全样本 IC 0.022 / ICIR 0.194。FACTORS.md §14、§14b
+- **新增 5 个因子**（聚源估值新口径，数据商定义，不进合成池）：`ep_fwd_hist`、`cfp_fwd_hist`、`ncfp_ttm`、`pe_rev_cagr3y`、`dy_cal_lyr`
+- **删除**：`dy_rpt_lyr`（报告期股息率 1–3 月截面 94%~96% 为 0，无法排序）、`dividend_yield_last`（Choice `LASTESTDIVIDEND` 不用于因子）；
+  缓存移至 `output/cache_retired/`
+- `docs/reference/feature_groups_gkx.csv` 新增「来源类别 / 来源 / 出处记录」三列；**文献依据只约束方法与框架，不约束因子构建**（因子标来源即可）
+- ⚠️ ML 默认读 `output/cache/` 全部缓存：下次 ML 运行会纳入 5 个新因子并使用新 `dividend_yield`，结果与 10-06 不可直接比
 
 数据来源变更（Database `docs/【登记】指标权威来源.md`）：`neg_market_value` / `a_market_value` / 不复权价 / `pe_ttm_deducted` 来自财汇宽表，
 行业来自聚源申万（时点）——**行业中性化此前从未生效**（缺 pytables + 日期格式 bug），2026-10-02 修复。
