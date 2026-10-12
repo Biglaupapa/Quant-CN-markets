@@ -123,8 +123,12 @@ DATABASE_FIELD_MAP = {
     #    不是 TTM 股息率。2026-10-11 Louis 决定：数据保留、**不用于任何因子**（原因见 FACTORS.md §14）；
     #    dividend_yield 用下面的财汇滚动口径
     "dividend_ratio":   "dividend_ratio.csv",   # 最近一次分红收益率（Choice LASTESTDIVIDEND，%）——仅存档，不进因子
-    # 股息率，滚动 12 个月按除息日（财汇 tq_sk_finindic.LYDY，%；不分红记 NULL）→ dividend_yield（2026-10-10）
-    "dividend_ttm":     "../../vendor/caihui/wide/dividend_yield_ttm_caihui.csv",
+    # 股息率，滚动 12 个月按除息日（%；不分红记 NULL）→ dividend_yield。
+    # 2026-10-12 起改用聚源 dz_dindicesforvaluation.DividendRatio（Louis 决定）：与财汇 LYDY 同口径（2010 起截面秩相关 0.997），
+    # 但财汇 2007–2009 大量漏记（2007 有值 32% vs 聚源 48%，漏记格两家分红明细均显示有分红），补 0 规则会把漏记变成「不分红」。
+    # 财汇版（dividend_ttm_caihui）保留，仅作印证。
+    "dividend_ttm":        "../../vendor/jydb/dividend_ratio_ttm_jydb.csv",
+    "dividend_ttm_caihui": "../../vendor/caihui/wide/dividend_yield_ttm_caihui.csv",
     # ── 聚源估值表新口径（dz_dindicesforvaluation，2026-10-10 接入；隐含市值 = market_value 口径）──
     # 口径与选取见 Database/docs/【登记】指标权威来源.md §四、Quant/docs/【方案】聚源估值新口径候选因子.md
     # 生成：cd ~/MyProjects/Database && python3 src/jydb_extract.py --what valuation（需 VPN）

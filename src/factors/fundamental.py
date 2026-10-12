@@ -25,7 +25,7 @@
 #   ev2_neutral      log(企业价值剔除货币资金)（月末截面，**流通市值中性化**）
 #
 #   ── 2026-10-10 股息率改源 + 聚源估值新口径 ─────────────────────────────────
-#   dividend_yield       改为财汇 LYDY（滚动 12 个月按除息日），不分红补 0
+#   dividend_yield       改为滚动 12 个月按除息日（10-10 财汇 LYDY → 10-12 聚源 DividendRatio），不分红补 0
 #   （dividend_yield_last 2026-10-11 删除：Choice LASTESTDIVIDEND 不用于任何因子，数据保留，原因见 FACTORS.md §14）
 #   ep_fwd_hist / cfp_fwd_hist / ncfp_ttm / pe_rev_cagr3y / dy_cal_lyr（聚源）
 #   （dy_rpt_lyr 2026-10-11 删除：报告期口径 1–3 月截面 94%~96% 为 0，无法排序）
@@ -230,24 +230,25 @@ def calc_dividend_yield(
     """
     股息率 TTM 因子：过去 12 个月按除息日累计派现 ÷ 市值（%），月末截面，越高越好。无中性化。
 
-    数据：dividend_ttm（财汇 tq_sk_finindic.LYDY；2026-10-10 起，Louis 决定）。
-    字段名像「上年股息率」，实测是滚动 12 个月按除息日（Database 登记表 §四）；按每股口径计，
-    与 market_value 市值标准一致。对应 JKP div12m_me。
+    数据：dividend_ttm（聚源 dz_dindicesforvaluation.DividendRatio；2026-10-12 起，Louis 决定）。
+    滚动 12 个月按除息日、A 股市值口径（同表 TotalMV = market_value 标准）。对应 JKP div12m_me。
+    沿革：2026-10-10 ~ 10-11 用财汇 LYDY（同口径，2010 起秩相关 0.997），因财汇 2007–2009 大量漏记改用聚源；
+    再之前用 Choice LASTESTDIVIDEND（最近一次分红收益率，定义不符，数据保留不用于因子）。
 
-    **不分红 = 0**：财汇对不分红记 NULL。同表 a_market_value（tq_sk_finindic.TOTMKTCAP）
-    当日非空 = 当日有估值记录，此时 NULL 补 0；两者都空则保持 NaN（同源判据，不跨源）。
+    **不分红 = 0**：聚源对不分红记 NULL。同表 PCFSTTM（pcf_ncf_ttm，交易日覆盖 100%）当日非空
+    = 当日有估值记录，此时 NULL 补 0；两者都空则保持 NaN（同源判据，不跨源）。
 
     2026-10-10 之前读 Choice LASTESTDIVIDEND，实为「最近一次分红收益率」且停止分红后沿用，
     与本因子定义不符；该数据保留但不用于任何因子（2026-10-11 Louis 决定，原因见 FACTORS.md §14）。
     """
-    data = load_data(["dividend_ttm", "a_market_value"], start=start, end=end)
-    div, amv = data.get("dividend_ttm"), data.get("a_market_value")
+    data = load_data(["dividend_ttm", "pcf_ncf_ttm"], start=start, end=end)
+    div, ref = data.get("dividend_ttm"), data.get("pcf_ncf_ttm")
 
-    if div is None or amv is None:
-        warnings.warn("[fundamental] calc_dividend_yield: 缺少 dividend_ttm / a_market_value 数据")
+    if div is None or ref is None:
+        warnings.warn("[fundamental] calc_dividend_yield: 缺少 dividend_ttm / pcf_ncf_ttm 数据")
         return pd.DataFrame()
 
-    div = div.reindex_like(amv).where(lambda d: d.notna() | amv.isna(), 0.0)
+    div = div.reindex_like(ref).where(lambda d: d.notna() | ref.isna(), 0.0)
     mask  = build_investable_mask(start=start, end=end, freq="D")
     div_m = to_monthly(apply_universe(div, mask), method="last")
 
