@@ -395,14 +395,16 @@ def build_ff3():
     ff3_d = calc_smb_hml(port_rets_d)
 
     # ── 输出 ──────────────────────────────────────────────────
-    def save(mkt, factors, rf, path):
+    def save(mkt, factors, rf, path, monthly=False):
         df = pd.concat([mkt, factors, rf], axis=1).dropna(how='all')
+        if monthly and df.index[-1].to_period('M') == pd.Timestamp.today().to_period('M'):
+            df = df.iloc[:-1]          # 当月未结束不出月度值（2026-10-19：月中重建曾把 10-01~16 的半月收益记成 10-31 月度因子；与 CH 只到已结束月份一致）
         df.index.name = 'date'
         df.to_csv(path)
         return df
 
     log.info("保存输出文件...")
-    monthly = save(mkt_m, ff3_m, rf_m, DB_FACTORS_DIR / 'ff3_monthly.csv')
+    monthly = save(mkt_m, ff3_m, rf_m, DB_FACTORS_DIR / 'ff3_monthly.csv', monthly=True)
     daily   = save(mkt_d, ff3_d, rf_d, DB_FACTORS_DIR / 'ff3_daily.csv')
 
     # ── 汇总统计 ──────────────────────────────────────────────

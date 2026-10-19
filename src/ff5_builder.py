@@ -153,13 +153,15 @@ def build_ff5():
     mkt_m = calc_mkt(ret_m, lag_w_m, inv_me, rf_m)
     mkt_d = calc_mkt(ret_d, lag_w_d, _to_bool(investable.reindex(neg_mv.index)), rf_d)
 
-    def save(mkt, f, rf, name):
+    def save(mkt, f, rf, name, monthly=False):
         df = pd.concat([mkt, f, rf], axis=1).dropna(subset=["SMB"])
+        if monthly and df.index[-1].to_period("M") == pd.Timestamp.today().to_period("M"):
+            df = df.iloc[:-1]          # 当月未结束不出月度值（2026-10-19：月中重建曾把 10-01~16 的半月收益记成 10-31 月度因子；与 CH 只到已结束月份一致）
         df.index.name = "date"
         df.to_csv(DB_FACTORS_DIR / name)
         return df
 
-    monthly = save(mkt_m, fm, rf_m, "ff5_monthly.csv")
+    monthly = save(mkt_m, fm, rf_m, "ff5_monthly.csv", monthly=True)
     daily = save(mkt_d, fd, rf_d, "ff5_daily.csv")
     log.info("FF5 完成（%.0fs）：月度 %s → %s，%d 月", time.time() - t0,
              monthly.index[0].date(), monthly.index[-1].date(), len(monthly))
