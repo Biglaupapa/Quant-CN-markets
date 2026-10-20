@@ -41,28 +41,28 @@ MAP_PATH = "/Users/louis/MyProjects/Database/data/mappings/security_map.csv"
 OP_FIELDS = ["BIZINCO", "BIZCOST", "SALESEXPE", "MANAEXPE", "DEVEEXPE", "FINEXPE"]
 
 
-def _fy_value(df: pd.DataFrame, field: str, fy: int, cutoff: str, c2s: dict) -> pd.Series:
+def _fy_value(df: pd.DataFrame, field: str, fy: int, cutoff: str, c2codes: dict) -> pd.Series:
     """FY 年报（ENDDATE = fy1231）在 cutoff 当日可见的最新版本 → Series(choice_code)。"""
     x = df[(df.ENDDATE == f"{fy}1231") & (df.PUBLISHDATE <= cutoff)].dropna(subset=[field])
     x = x.sort_values("PUBLISHDATE").drop_duplicates("COMPCODE", keep="last")
-    s = x.set_index("COMPCODE")[field].astype(float)
-    s.index = s.index.map(c2s)
-    return s[s.index.notna()]
+    # 一家公司可对应多个代码（重新上市 / 转板），每个代码都给；原 dict 只留一个（Database TODO 5t）
+    x = x.assign(code=x.COMPCODE.map(c2codes)).explode("code").dropna(subset=["code"])
+    return x.set_index("code")[field].astype(float)
 
 
 def characteristics(years) -> dict:
     """{year: DataFrame[OP, INV]}，year 为持有年（7 月 year 起）。"""
     smap = pd.read_csv(MAP_PATH, dtype=str).dropna(subset=["caihui_compcode"])
-    c2s = dict(zip(smap.caihui_compcode, smap.choice_code))
+    c2codes = smap.groupby("caihui_compcode")["choice_code"].apply(list).to_dict()
     inc = load_statement("income_stmt_caihui.csv", OP_FIELDS)
     bal = load_statement("balance_sheet_caihui.csv", ["PARESHARRIGH", "TOTASSET"])
     out = {}
     for y in years:
         cut = f"{y}0630"
-        f = {k: _fy_value(inc, k, y - 1, cut, c2s) for k in OP_FIELDS}
-        be = _fy_value(bal, "PARESHARRIGH", y - 1, cut, c2s)
-        ta1 = _fy_value(bal, "TOTASSET", y - 1, cut, c2s)
-        ta2 = _fy_value(bal, "TOTASSET", y - 2, cut, c2s)
+        f = {k: _fy_value(inc, k, y - 1, cut, c2codes) for k in OP_FIELDS}
+        be = _fy_value(bal, "PARESHARRIGH", y - 1, cut, c2codes)
+        ta1 = _fy_value(bal, "TOTASSET", y - 1, cut, c2codes)
+        ta2 = _fy_value(bal, "TOTASSET", y - 2, cut, c2codes)
         idx = f["BIZINCO"].index
         cost = sum(f[k].reindex(idx).fillna(0) for k in OP_FIELDS[1:])  # 缺失的费用项按 0（未披露）
         op = (f["BIZINCO"] - cost) / be.reindex(idx).where(lambda b: b > 0)

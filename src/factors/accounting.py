@@ -293,7 +293,8 @@ __all__ = ["ACCOUNTING_FACTORS", "SPECS", "SPECS_MV", "PIT_DIR"]
 RAW_DIR = Path("/Users/louis/MyProjects/Database/data/vendor/caihui")
 _MAP = pd.read_csv(Path("/Users/louis/MyProjects/Database/data/mappings/security_map.csv"),
                    dtype=str).dropna(subset=["caihui_compcode"])
-_C2S = dict(zip(_MAP.caihui_compcode, _MAP.choice_code))
+# 一家公司可对应多个代码（重新上市 / 转板），每个代码都给；原 dict(zip()) 只留一个（Database TODO 5t）
+_C2CODES = _MAP.groupby("caihui_compcode")["choice_code"].apply(list).to_dict()
 
 
 @lru_cache(maxsize=32)
@@ -305,8 +306,9 @@ def _period_panel(field: str, fname: str = "income_stmt_caihui.csv") -> pd.DataF
                             "REPORTTYPE": str, "PUBLISHDATE": str})
     df = df[df.REPORTTYPE == "1"].sort_values("PUBLISHDATE")
     df = df.drop_duplicates(subset=["COMPCODE", "ENDDATE"], keep="first")
-    w = df.pivot(index="ENDDATE", columns="COMPCODE", values=field).rename(columns=_C2S)
-    w = w.loc[:, [c for c in w.columns if "." in str(c)]]
+    w = df.pivot(index="ENDDATE", columns="COMPCODE", values=field)
+    w = pd.DataFrame({code: w[comp] for comp in w.columns for code in _C2CODES.get(comp, [])},
+                     index=w.index)
     return w.sort_index()
 
 
