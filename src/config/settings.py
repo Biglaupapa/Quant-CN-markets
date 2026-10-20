@@ -195,6 +195,10 @@ MIN_ROLLING_VALID_DAYS   = 10    # 滚动窗口内最少有效交易日（用于
 #                           排序范围：所选样本内当月有市值的全部股票
 #                           ★ 主框架默认关闭：被剔除的小市值股票的收益同样重要（2026-10-02 Louis 决定）；
 #                             LSY 复现、CH-3/CH-4 构建时显式打开
+#   exclude_duplicate_codes h  同一公司重复代码剔除旧码（2026-10-20 Louis 决定，Database TODO 5v）：
+#                           Choice 代码变更后把历史挂到新码、旧码也保留 → 同一公司两列、数据相同。
+#                           按 Database 证券事件表（代码变更、历史并入继任代码的吸收合并），
+#                           在新码当日也在截面的月份剔除旧码。转板按新股处理、600018 不处理（同日决定）
 FORMATION_CONFIG = {
     "sample":                "lsy",
     "trading_on_formation":  True,
@@ -205,11 +209,13 @@ FORMATION_CONFIG = {
     "exclude_delist_period": True,
     "exclude_bottom_size":   False,
     "bottom_size_pct":       0.30,
+    "exclude_duplicate_codes": True,
 }
 
 # 组建日股票池所需的 Database 侧数据
 STOCKS_LIST_PATH    = Path("/Users/louis/MyProjects/Database/data/stocks_list/A.csv")          # 证券主表（list_date）
 DELIST_PERIOD_PATH  = Path("/Users/louis/MyProjects/Database/data/stock/A_monthly/delist_period.csv")   # 待退市月末名单（Choice sector 001026）
+STOCK_EVENTS_PATH   = Path("/Users/louis/MyProjects/Database/data/stocks_list/A_events.csv")   # 证券事件表（规则 h）
 
 # -----------------------------------------------------------------------------
 # 因子计算参数

@@ -22,7 +22,7 @@ from typing import Optional
 
 from src.data.loader import load_data, load_data_hk, to_monthly
 from src.config.settings import (IPO_FILTER_DAYS, PENNY_STOCK_PRICE_MIN, FORMATION_CONFIG,
-                                 STOCKS_LIST_PATH, DELIST_PERIOD_PATH)
+                                 STOCKS_LIST_PATH, DELIST_PERIOD_PATH, STOCK_EVENTS_PATH)
 
 
 # -----------------------------------------------------------------------------
@@ -126,6 +126,14 @@ def build_formation_mask(
         hit = pd.crosstab(dp["me"], dp["code"]).astype(bool).reindex(index=mask.index, columns=cols,
                                                                      fill_value=False)
         mask &= ~hit
+    # h：同一公司重复代码剔除旧码（新码当月末也在截面时）
+    if cfg.get("exclude_duplicate_codes"):
+        ev = pd.read_csv(STOCK_EVENTS_PATH, dtype=str)
+        dup = ev[(ev["event"] == "代码变更")
+                 | ((ev["event"] == "吸收合并") & ev["detail"].str.contains("历史并入", na=False))]
+        for old, new in zip(dup["code"], dup["related"]):
+            if old in cols and new in cols:
+                mask.loc[st_me[new].notna().to_numpy(), old] = False
     # a：样本范围
     if cfg.get("sample"):
         mask &= _in_sample(cols, cfg["sample"]).values[None, :]
