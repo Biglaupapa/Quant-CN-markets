@@ -101,7 +101,12 @@ def build_formation_mask(
     # c：交易记录天数（当月 / 过去 12 个月）
     days_m = traded.resample("ME").sum().reindex(index=mask.index, columns=cols)
     if cfg.get("min_trade_days_month"):
-        mask &= days_m >= cfg["min_trade_days_month"]
+        # 当月门槛 = min(设定值, 当月全市场交易日数)（2026-12-10 Louis 定）：2026-02 全市场只有 14 个交易日，
+        # 固定 15 会使整月股票池为空。全市场交易日数 = 当月至少一只股票有成交的日数（即日度索引的交易日）。
+        # 数据末尾的未完月按已有天数计（该月无 t+1 收益，回测不使用）。
+        mkt_days = traded.any(axis=1).resample("ME").sum().reindex(mask.index)
+        thr = mkt_days.clip(upper=cfg["min_trade_days_month"])
+        mask &= days_m.ge(thr, axis=0)
     if cfg.get("min_trade_days_12m"):
         days_12 = days_m.rolling(12, min_periods=1).sum()
         mask &= days_12 >= cfg["min_trade_days_12m"]

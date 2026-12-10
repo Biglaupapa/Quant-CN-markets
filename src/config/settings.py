@@ -183,7 +183,8 @@ MIN_ROLLING_VALID_DAYS   = 10    # 滚动窗口内最少有效交易日（用于
 # 规则 → 依据：
 #   sample              a  样本：lsy = 60/00/30；lsy_star = + 科创板 688/689；all = + 北交所     LSY
 #   trading_on_formation b  t 月最后交易日有成交（status=1）                                       HQZ
-#   min_trade_days_month c  t 月成交天数 ≥ 15                                                       LSY
+#   min_trade_days_month c  t 月成交天数 ≥ min(15, t 月全市场交易日数)                               LSY
+#                           （2026-12-10 Louis 定：2026-02 仅 14 个交易日，固定 15 会使整月池为空）
 #   min_trade_days_12m   c  过去 12 个月成交天数 ≥ 120                                              LSY
 #   min_listed_months    d  上市满 N 个月（日历，list_date + N 月 ≤ t）                              LSY、HQZ
 #   exclude_st           e  t 月最后交易日 ST / *ST 剔除                                            顾明等
