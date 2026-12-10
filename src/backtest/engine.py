@@ -72,8 +72,10 @@ def calc_monthly_returns(
        ——LSY / HQZ / JKP 的口径，避免「持续筛选预先排除未来输家」。
 
     - 停牌：原始数据停牌日 CLOSE 为停牌前价格 → 自然按最后价，整月停牌收益为 0
-    - 退市：月内最后交易日之后无价格；若当月一天未交易就退市，`ffill(limit=1)` 让该月
-      收益为 0（按最后价退出），再往后不延续
+      （在市期内 close_adj 无 NaN，核对 S0-22 / 阶段 2 已确认）
+    - 退市：最后成交日 L 之后到摘牌，close_adj 沿用 L 价；摘牌后的第一个月由
+      `ffill(limit=1)` 补 L 价（收益为 0），再往后为空。实际持仓中依赖该 ffill 的格数为 0
+      （组建日规则 b 已排除摘牌前停牌的股票）
     - 不打退市折价（A 股文献未加；退市整理期跌幅已在价格中）
 
     Parameters
@@ -82,7 +84,13 @@ def calc_monthly_returns(
         "A"（默认，A股）或 "HK"（港股）
     formation_config : dict, optional
         覆盖 settings.FORMATION_CONFIG（仅 A 股），用于逐条规则对比
+    end : str, optional
+        不传时默认截到**上一个完整月末**（与 `main.BACKTEST_END` 同一规则），
+        避免把数据末端的未完月（如只有 4 个交易日）当成完整月收益（核对 S2-Q01，2026-12-10）。
+        传了 `end` 的调用行为不变。
     """
+    if end is None:
+        end = str((pd.Timestamp.today().to_period("M") - 1).to_timestamp("M").date())
     loader = load_data_hk if market == "HK" else load_data
     close = loader(["close_adj"], start=start, end=end).get("close_adj")
     if close is None:

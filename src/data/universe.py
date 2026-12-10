@@ -1,19 +1,16 @@
 # =============================================================================
 # data/universe.py
-# 股票池定义与数据清洗（合并）
+# 股票池定义与数据清洗
 #
-# 职责：
-#   1. 加载过滤所需的状态数据（ST、停牌、上市日数）
-#   2. 生成 investable_mask：布尔 DataFrame，True=可投资，False=剔除
-#   3. 将 mask 应用到任意因子/价格 DataFrame（将不可投资的值置 NaN）
+# 两层，各管一件事：
+#   1. build_formation_mask()：t 月末组建日股票池，决定**谁能入组**（规则 a–h，
+#      参数 settings.FORMATION_CONFIG，依据见 docs/【方法】回测口径与文献对齐.md §十、§二十九）。
+#      由 engine.calc_monthly_returns 落实到收益矩阵，所有下游共用。
+#   2. build_investable_mask(freq="D")：逐日清洗掩码（status == 1、非 ST、listing_days ≥ IPO_FILTER_DAYS），
+#      **只用于因子计算输入**，不决定入组。
+#   另有港股 build_investable_mask_hk（旧口径，未迁移）与 apply_universe / get_clean_field 工具函数。
 #
-# 过滤规则（全部经用户确认）：
-#   - 剔除 ST / *ST 股票
-#   - 剔除停牌股（交易状态 != "交易"）
-#   - 剔除次新股（上市不足 IPO_FILTER_DAYS 个交易日）
-#
-# 注意：年度交易日阈值暂不启用；
-#       滚动窗口内最少 MIN_ROLLING_VALID_DAYS 个有效日由各因子内部控制。
+# 滚动窗口内最少 MIN_ROLLING_VALID_DAYS 个有效日由各因子内部控制。
 # =============================================================================
 
 import pandas as pd
