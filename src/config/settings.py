@@ -14,10 +14,10 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 # 数据路径
 # -----------------------------------------------------------------------------
 
-# 历史存档数据（原始 CSV，2014-2020）
+# 存档（Wind，仅 net_profit；loader 裁剪窗口 2014-01 ~ 2021-03，实际有效记录 2014-04 ~ 2020-10）
 ARCHIVE_DATA_DIR = PROJECT_ROOT / "_archive" / "raw_data"
 
-# Database：iFinD/Wind 实时更新数据（2021-至今）
+# Database A 股宽表（Choice；财汇 / 聚源字段在 data/vendor/，见下方 DATABASE_FIELD_MAP）
 DATABASE_DIR = Path("/Users/louis/MyProjects/Database/data/stock/A")
 
 # Database：港股日度数据（iFinD，2004-01-02 至今）
@@ -65,12 +65,11 @@ PENNY_STOCK_PRICE_MIN = 1.0   # HKD
 # 存档数据字段映射
 # 原始 CSV 格式：index=股票代码, columns=日期（转置格式）
 #
-# !! 重要说明（2026-05 修订）!!
-# Archive 来自 Wind，Database 来自 iFinD + Datayes，两个来源定义和复权算法不同。
-# Database 已覆盖 2003 年至今的完整历史（6077 只股票），因此：
-#   - 除 net_profit 外，所有字段均应使用 Database，不再混用 Archive。
-#   - 混用会导致同一字段在不同时间段来自不同数据源，造成拼接断层。
-#   - net_profit 是唯一的 Archive 专属字段（Database 无净利润数据）。
+# Archive 来自 Wind；Database 为 Choice（data/stock/A/）+ 财汇 / 聚源（data/vendor/），
+# 2005-01-04 起，股票列为时点并集。两源定义与复权算法不同：
+#   - 除 net_profit 外不再使用存档，所有字段只读 Database，不拼接。
+#   - net_profit 是唯一的存档字段，仅供已关闭的 net_profit_yoy；
+#     会计块已有按公告日对齐的同概念因子 ni_gr1（财汇 PIT）。
 # -----------------------------------------------------------------------------
 ARCHIVE_FIELD_MAP = {
     "net_profit":     "归属母公司净利润.csv",   # 归母净利润（季度），Archive 专属
@@ -160,8 +159,8 @@ DATABASE_FIELD_MAP = {
 # -----------------------------------------------------------------------------
 # 时间范围
 # -----------------------------------------------------------------------------
-HIST_START = "2014-01-01"   # 历史 CSV 数据起始（用于存档 adjusted 价格）
-HIST_END   = "2021-03-31"   # 历史 CSV 数据截止（存档实际到 2021-03-31）
+HIST_START = "2014-01-01"   # 存档 net_profit 的 loader 裁剪窗口起点（实际有效记录 2014-04 起）
+HIST_END   = "2021-03-31"   # 存档 net_profit 的 loader 裁剪窗口终点（实际有效记录止于 2020-10）
 DB_START   = "2005-01-04"   # Database 数据起始
 # ⚠️ 2026-08 数据源变更：A 股已 100% 迁至 Choice，Datayes 于 2026-08-17 完全退场。
 #    起点由 2003-01-02 改为 2005-01-04，股票列由 6077 改为 5861（时点并集）。

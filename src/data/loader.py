@@ -2,9 +2,11 @@
 # data/loader.py
 # 统一数据加载接口
 #
-# 负责将两个来源的数据拼接成统一格式：
-#   - 历史存档 CSV（2014-2020）：原始格式为 index=股票代码, columns=日期（转置）
-#   - Database CSV（2021-至今）：标准格式为 index=日期, columns=股票代码
+# A 股字段全部来自 Database（settings.DATABASE_FIELD_MAP：data/stock/A/ 为 Choice，
+# data/vendor/ 为财汇 / 聚源），每个字段单一来源、全时段不拼接。
+# 唯一例外 net_profit 来自存档（Wind，转置格式 index=股票代码, columns=日期）：
+# loader 裁剪窗口 2014-01 ~ 2021-03，实际有效记录 2014-04 ~ 2020-10；
+# 仅供已关闭的 net_profit_yoy 使用。
 #
 # 输出统一格式：index=日期(DatetimeIndex), columns=股票代码
 # =============================================================================
@@ -111,7 +113,8 @@ def load_field(
     end: Optional[str] = None,
 ) -> pd.DataFrame:
     """
-    加载单个数据字段，自动拼接历史存档与 Database 两个来源。
+    加载单个数据字段：按字段读取 Database；net_profit 读存档。
+    两源拼接分支仅为历史兼容，现无字段同时存在于两源。
 
     Parameters
     ----------
@@ -119,26 +122,28 @@ def load_field(
         字段名，参考 ARCHIVE_FIELD_MAP 或 DATABASE_FIELD_MAP 的键。
         例如："close_adj", "turn", "pb", "amt", "high", "low"
     start : str, optional
-        起始日期，格式 "YYYY-MM-DD"，默认使用 HIST_START
+        起始日期，格式 "YYYY-MM-DD"。默认不裁剪，即 Database 起点 DB_START
+        （2005-01-04）；存档字段为其裁剪窗口起点 HIST_START
     end : str, optional
-        截止日期，格式 "YYYY-MM-DD"，默认使用今天
+        截止日期，格式 "YYYY-MM-DD"。默认不裁剪，即文件最后一行
 
     Returns
     -------
     pd.DataFrame
-        index=DatetimeIndex(日频), columns=股票代码
-        两个来源纵向拼接，列（股票代码）取并集，缺失填 NaN
+        index=DatetimeIndex(日频), columns=股票代码；单一来源读出的宽表
 
     Notes
     -----
-    - 部分字段仅存在于存档（如 close_adj, listing_days, net_profit）
-    - 部分字段仅存在于 Database（如 high, low, amt, pe_ttm, dividend_ratio）
-    - 共有字段（close, turn, pb）：存档覆盖 2014-2020，Database 覆盖 2021+
+    - 仅 net_profit 来自存档（loader 裁剪窗口 2014-01 ~ 2021-03，
+      实际有效记录 2014-04 ~ 2020-10）
+    - 其余字段全部来自 Database，来源见 settings.DATABASE_FIELD_MAP 与
+      Database/docs/【登记】指标权威来源.md
     """
     frames = []
 
     # --- 历史存档来源 ---
-    # trade_status 字段含"交易"/"停牌"字符串，不做数值转换
+    # 存档字符串字段（历史上 trade_status 为"交易"/"停牌"）不做数值转换。
+    # 现 trade_status 读 Database status.csv（0/1 数值，Choice 成交量非空 = 1），不走此分支
     _STRING_FIELDS = {"trade_status"}
 
     if field in ARCHIVE_FIELD_MAP:
@@ -152,8 +157,7 @@ def load_field(
             warnings.warn(str(e))
 
     # --- Database 来源 ---
-    # 所有在 DATABASE_FIELD_MAP 中的字段直接读取；
-    # net_profit 仅存档有，其余字段均已覆盖。
+    # 所有在 DATABASE_FIELD_MAP 中的字段直接读取；net_profit 只读存档。
     db_field = field if field in DATABASE_FIELD_MAP else None
     if field == "net_profit":
         db_field = None
@@ -168,7 +172,7 @@ def load_field(
     if not frames:
         raise ValueError(f"[loader] 字段 '{field}' 在存档和 Database 中均未找到。")
 
-    # --- 拼接 ---
+    # --- 拼接（历史兼容；现无同时存在于两源的字段，else 分支不触发）---
     if len(frames) == 1:
         result = frames[0][1]
     else:
@@ -320,7 +324,8 @@ def to_monthly(df: pd.DataFrame, method: str = "last") -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        月度数据，index 为每月最后交易日
+        月度数据，index 为日历月末（resample("ME") 的标签），
+        值为当月最后一个有值交易日的值（method="last" 时）
     """
     if method == "last":
         return df.resample("ME").last()
