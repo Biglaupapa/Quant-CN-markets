@@ -13,8 +13,8 @@ conda activate /Users/louis/MyProjects/venv
 
 python -m src.ml.run --dry-run                 # 只看面板与切分方案
 python -m src.ml.run --fast                    # 缩小网格（跑通验证用）
-python -m src.ml.run --full                    # 完整网格（10 个模型、110 特征约 1–1.5 小时）
-./run_ml_compare.sh [off|on]                   # A 59 vs B 全部特征对照；g 关 / 开（输出独立目录）
+python -m src.ml.run --full                    # 完整网格（14 个模型；不加 --features 时读全部缓存，当前有效 115 个；文档结果用固定 B110）
+./run_ml_compare.sh [off|on]                   # A 59 vs B 110（固定名单）对照；g 关 / 开（输出独立目录）
 python scripts/run_g_variant.py ml --g on --out <目录> -- --full   # g 开、不覆盖默认输出
 python -m src.ml.run --models EW-Sign,LGBM     # 只跑指定模型
 python -m src.ml.run --features pool           # 只用合成池那 10 个特征
@@ -79,7 +79,7 @@ grp = group_return(pred_wide, fwd_ret, n_groups=10)   # backtest/engine.py
 ic  = calc_ic(pred_wide, fwd_ret, method="spearman")  # backtest/metrics.py
 ```
 
-因此 ML 与既有 62 个单因子走**完全相同**的评估口径，天然可比，
+因此 ML 与既有单因子（现启用 116 个）走**完全相同**的评估口径，天然可比，
 且不需要改动任何既有代码。既有五分组结果与文档记录全部保持有效。
 
 ---
@@ -220,7 +220,7 @@ conda-forge 会自动带上；pip 的 wheel 在部分机器上会因找不到 `l
 | 项 | 现行 |
 |---|---|
 | 样本划分 | 扩展训练、验证定长前滚、每年重训；初始训练 **108 月**（2007–2015）/ 验证 **36 月** / 测试 12 月 × 8 窗 → **样本外 2019-01 ~ 2026-08**（91 月）。依据 Leippold, Wang & Zhou（2022, JFE） |
-| 特征 | A = 59 个量价 / 估值（`output/ml/base59_features.txt`）；B = 全部缓存特征 110 个（+ 会计块 48 等）；截面 rank → [-1, 1] |
+| 特征 | A = 59 个量价 / 估值（`output/ml/base59_features.txt`）；B = 固定 110 个（`output/ml/b110_features_20261005.txt`，+ 会计块 48 等）。注意：`python -m src.ml.run` 不加 `--features` 时读缓存全部（现 116 个，`seasonality` 因缺失率被剔除后有效 115 个），与 B110 不同；截面 rank → [-1, 1] |
 | 特征历史门槛 | 训练样本中有效月 < 24 的特征本窗置 0（`min_feature_months`；`rd_*` 自 2018-10 才有值，前 2 窗被屏蔽） |
 | 股票池 | 组建日规则 a–f（g 关，默认）；g 开对照用 `scripts/run_g_variant.py` |
 | 组合 | 10 分组多空；**等权与 A 股市值加权并报**（权重 = t 月末 `a_market_value`，与规则 g 同一函数） |

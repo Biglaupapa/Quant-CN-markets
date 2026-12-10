@@ -47,15 +47,22 @@ Quant/                       # git 跟踪：仅 src/ + 项目文件（数据/结
 │   ├── __init__.py
 │   ├── main.py              # ★ 回测入口（python -m src.main）
 │   ├── ff3_builder.py       # ★ FF3 因子构建（python -m src.ff3_builder）
+│   ├── ff5_builder.py       # FF5 因子构建（python -m src.ff5_builder）
+│   ├── ch_builder.py        # LSY CH-3 / CH-4 因子构建（python -m src.ch_builder）
+│   ├── subperiod_analysis.py# 分时段统计（python -m src.subperiod_analysis）
 │   ├── convert_report_to_pdf.py
 │   ├── config/settings.py   # 全局路径、字段映射、因子参数
+│   ├── config/compute.py    # 线程预算（--jobs / QUANT_JOBS）
 │   ├── data/
 │   │   ├── loader.py        # 统一数据加载（Database 优先，存档补充）
 │   │   └── universe.py      # 股票池过滤（ST / 停牌 / 次新股）
 │   ├── factors/
 │   │   ├── base.py          # 预处理流水线
-│   │   ├── microstructure.py# 微观结构因子
-│   │   └── fundamental.py   # 基本面因子
+│   │   ├── microstructure.py# 微观结构 + 风险 / 流动性风险因子
+│   │   ├── fundamental.py   # 基本面 / 估值因子
+│   │   ├── expansion.py     # 特征扩充（动量、波动、流动性、估值变换，25 个）
+│   │   ├── accounting.py    # 会计因子（48 个，财汇 PIT 报表）
+│   │   └── FACTORS.md       # 因子构建方法文档
 │   ├── backtest/
 │   │   ├── engine.py        # 月度分组回测核心
 │   │   ├── metrics.py       # 绩效指标（IC、ICIR、Sharpe、最大回撤）
@@ -66,12 +73,14 @@ Quant/                       # git 跟踪：仅 src/ + 项目文件（数据/结
 │   │   └── pipeline.py evaluate.py benchmark.py dataset.py cv.py
 │   └── strategy/
 │       ├── optimizer.py     # 因子打分与分组（成员同 qcut，标签锚定 G1 / Gn）
-│       ├── scoring.py       # 因子打分
+│       ├── scoring.py       # 未被调用（ic_weighted 未实现）
 │       └── combine_factors.py # 多因子合成
 │
+├── docs/                    # 【方法】回测口径与文献对齐.md（权威方法文档）、【方案】*（候选因子方案）、
+│                            # 【梳理】*（阶段 0 底图）、【核对】*（逐阶段核对记录）、reference/、文献 PDF（docs/ 被 .gitignore 忽略，入库须 git add -f）
 ├── scripts/                 # run_g_variant.py（g 开 / 关对照）、audit_groups.py（分组体检）、
 │                            # check_priority1.py、diag_olsh.py、ml_group_importance.py 等
-├── run_ml_compare.sh        # ML 对照：A 59 vs B 全部特征，g 关 / 开
+├── run_ml_compare.sh        # ML 对照：A 59 vs B 110（固定名单），g 关 / 开
 ├── output/                  # 回测结果（不跟踪）；baseline_20261006/ 为 #39 / #40 修改前存档
 │   ├── cache/               # 因子缓存，命中则跳过重新计算
 │   ├── A/stats/  A/img/     # A 股 CSV 统计 + 净值曲线 PNG
@@ -88,41 +97,44 @@ Quant/                       # git 跟踪：仅 src/ + 项目文件（数据/结
 ### 主数据源：Database
 路径：`/Users/louis/MyProjects/Database/data/stock/A/`
 
-> **⚠️ 2026-08 数据源变更**：A 股 19 个字段已由 iFinD/Datayes 切换到 **Choice**。
-> 起点由 2003-01-02 改为 **2005-01-04**（`settings.py` 的 `DB_START` 需同步改），
-> 股票列由 6077 改为 **5855**（时点并集，无幸存者偏差）。
+> **⚠️ 2026-08 数据源变更**：A 股字段已由 iFinD/Datayes 切换（`data/stock/A/` 内为 Choice，另有财汇 / 聚源字段，见下表），
+> 起点由 2003-01-02 改为 **2005-01-04**（`settings.py` 的 `DB_START`），股票列为时点并集（无幸存者偏差）。
+> 字段数、股票列数、末日随 Database 更新变化，以文件为准（例：2026-12-10 核对时 `data/stock/A/` 有 31 个 csv，`close_adj.csv` 5906 列、末日 2026-12-04）。
 > 详见 `Database/docs/【主文档】框架全景记录与Choice迁移方案.md`。
 
-**Choice 供给（全部 29 个，覆盖 2005-01-04 ~ 2026-08-14 / 5861 只 / 5250 个交易日）**
+**A 股字段来源（以当前 `settings.DATABASE_FIELD_MAP` 为准；`data/stock/A/` 内为 Choice，另有财汇 / 聚源字段从 `Database/data/vendor/` 读取）**
 
-| 字段（loader 名） | 文件 | 用途 |
-|---|---|---|
-| `close_adj` / `open_adj` | `close_adj.csv` / `open_adj.csv` | 月度收益率 |
-| `high_adj` / `low_adj` | `high_adj.csv` / `low_adj.csv` | 复权高低价因子 |
-| `close` | `close.csv` | 市值计算（= `MV/TOTALSHARE`，精确恒等） |
-| `open` / `high` / `low` | 对应 csv | 不复权价（`USE_ADJ_PRICE=False` 时） |
-| `turn` | `turn.csv` | 换手率因子（= `VOLUME/LIQSHARE×100`，全精度） |
-| `amt` / `volume` | `amt.csv` / `volume.csv` | Amihud 因子 |
-| `is_st` | `st.csv` | 股票池过滤（`ISSTSTOCK` **或** `ISXSTSTOCK`） |
-| `trade_status` | `status.csv` | 股票池过滤（1=有成交，0=停牌） |
-| `float_shares` | `free_float_shares.csv` | 市值中性化 |
-| `market_value` / `neg_market_value` | 对应 csv | Size / Size2 因子 |
-| `dividend_ratio` | `dividend_ratio.csv` | ⚠️ Choice `LASTESTDIVIDEND` = 最近一次分红收益率（停分红后沿用），**2026-10-11 起不用于任何因子**，仅存档 |
-| `dividend_ttm` | `../../vendor/jydb/dividend_ratio_ttm_jydb.csv` | **`dividend_yield` 现行数据**（2026-10-12 起）：聚源 `DividendRatio`，滚动 12 月按除息日；财汇 `LYDY` 版为 `dividend_ttm_caihui`，仅印证 |
-| `pe_fwd_hist` / `pcf_ocf_fwd_hist` / `pcf_ncf_ttm` / `pe_to_rev_cagr3y` / `dividend_cal_lyr` | `../../vendor/jydb/*_jydb.csv` | 聚源估值新口径（2026-10-10），见下「2026-10-10 ~ 12」 |
-| `pb` | `pb.csv` | PB / BM 因子（= `PB`，2026-08-17 切换） |
-| `pe_ttm` | `pe_ttm.csv` | PE 因子（= `PETTM`，2026-08-17 切换） |
-| `pe1` | **`pe.csv`** | PE 因子（= `PE`，2026-08-17 切换）⚠️ 键名是历史遗留，见下 |
-| `ps_ttm` | `ps_ttm.csv` | PS 因子（= `PSTTM`）覆盖 100% |
-| `ev2` | `ev2.csv` | `ev2_neutral` 因子（= `EV2`，单位元，须中性化） |
-| `ev_ebitda` | `ev_ebitda.csv` | 企业倍数因子（= `EVTOEBITDA`）覆盖 98% |
-| `est_pe_ftm` | `est_pe_ftm.csv` | 预测 PE 因子（= `ESTPEFTM`）⚠️ 覆盖仅 51% |
-| `est_peg` | `est_peg.csv` | 预测 PEG 因子（= `ESTPEG`）⚠️ 覆盖仅 51% |
-| — | `xst.csv` | **新增**：单独的 \*ST 标记，loader 尚未映射 |
-| `vwap` / `vwap_adj` | `vwap.csv` / `vwap_adj.csv` | `amihud_vwap` / `close_vwap_dev`（2026-08-18 接入） |
+| 字段（loader 名） | 文件 | 来源 | 用途 |
+|---|---|---|---|
+| `close_adj` / `open_adj` | `close_adj.csv` / `open_adj.csv` | Choice | 月度收益率、量价因子 |
+| `high_adj` / `low_adj` | `high_adj.csv` / `low_adj.csv` | Choice | 复权高低价因子 |
+| `close` / `open` / `high` / `low` | `vendor/caihui/wide/*_caihui.csv` | 财汇 | 不复权价（`USE_ADJ_PRICE=False` 时） |
+| `turn` | `turn.csv` | Choice | 换手率因子（= `VOLUME/LIQSHARE×100`） |
+| `turn_ff` | `vendor/jydb/turn_ff_jydb.csv` | 聚源 | `turnover_20_ff(_neutral)`（自由流通换手率） |
+| `amt` / `volume` | `amt.csv` / `volume.csv` | Choice | Amihud 等 |
+| `vwap` / `vwap_adj` | `vwap.csv` / `vwap_adj.csv` | Choice | `amihud_vwap` / `close_vwap_dev` |
+| `is_st` | `st.csv` | Choice | 股票池（`ISSTSTOCK` **或** `ISXSTSTOCK`） |
+| `trade_status` | `status.csv` | Choice | 股票池（1=有成交，0=停牌） |
+| `listing_days` | `listed_days.csv` | Choice 派生 | 逐日清洗、`age` |
+| `float_shares` | `float_shares.csv` | Choice | 流通股本 |
+| `total_shares` | `total_shares.csv` | Choice | 总股本（`f_score` 的「未增发」） |
+| `market_value` | `market_value.csv` | Choice | `size`、会计 `*_me` 因子分母 |
+| `neg_market_value` | `vendor/caihui/wide/neg_market_value_caihui.csv` | 财汇 | 中性化、`size2`、FF3 |
+| `a_market_value` | `vendor/caihui/wide/a_market_value_caihui.csv` | 财汇 | 规则 g、组合市值加权、LSY / CH |
+| `pb` / `pe_ttm` / `ps_ttm` / `ev2` / `ev_ebitda` / `est_pe_ftm` / `est_peg` | 对应 csv | Choice | 估值因子（`est_*` 覆盖约 51%） |
+| `pe1` | **`pe.csv`** | Choice | Choice `PE`（静态）⚠️ 键名是历史遗留，见下 |
+| `pe_ttm_deducted` | `vendor/caihui/wide/pe_ttm_deducted_caihui.csv` | 财汇 | `ep_lsy`、CH-3 / CH-4 |
+| `pe_mrq_deducted` | `vendor/caihui/wide/pe_mrq_deducted_caihui.csv` | 财汇 | 仅对照，不进因子 |
+| `dividend_ttm` | `vendor/jydb/dividend_ratio_ttm_jydb.csv` | 聚源 | `dividend_yield` 现行数据（滚动 12 月按除息日） |
+| `dividend_ttm_caihui` | `vendor/caihui/wide/dividend_yield_ttm_caihui.csv` | 财汇 | 仅印证 |
+| `pe_fwd_hist` / `pcf_ocf_fwd_hist` / `pcf_ncf_ttm` / `pe_to_rev_cagr3y` / `dividend_cal_lyr` | `vendor/jydb/*_jydb.csv` | 聚源 | 聚源估值新口径 5 个因子，见下「2026-10-10 ~ 12」 |
+| `dividend_ratio` | `dividend_ratio.csv` | Choice | ⚠️ `LASTESTDIVIDEND` = 最近一次分红收益率，不用于任何因子，仅存档 |
+| （行业） | `vendor/jydb/industry_sw_jydb.csv`（`settings.INDUSTRY_PATH`） | 聚源 | 申万一级（时点），行业中性化 |
+| （会计报表） | `vendor/caihui/pit/*.csv` | 财汇 | 会计因子（`accounting.py` 直接读，不经 loader） |
+| — | `xst.csv` | Choice | 单独的 \*ST 标记，loader 未映射 |
 
-**Datayes 已于 2026-08-17 完全退场** —— `.sources.json` 现为 `Counter({'choice': 29})`，
-无任何非 Choice 项。原 `pe1.csv` 已归档至 `data/stock/A/_retired_datayes/`。
+**Datayes 已于 2026-08-17 完全退场**；`data/stock/A/` 内为 Choice，财汇 / 聚源字段从 `data/vendor/` 读取，映射以 `settings.DATABASE_FIELD_MAP` 为准。
+原 `pe1.csv` 已归档至 `data/stock/A/_retired_datayes/`。
 
 > ⚠️ **`pe1` 这个因子名是历史遗留，口径已变。**
 > 原 Datayes `pe1` = 市值 ÷（最新单季净利 × 4），是**单季年化动态 PE**。反推验证
@@ -183,7 +195,7 @@ BACKTEST_CONFIG = {
     "n_groups":     5,      # 分组数（5 或 10）
     "freq":         12,     # 数据频率（月度=12，季度=4）
     "save_output":  True,   # 保存 CSV 和 PNG 至 output/
-    "force_recalc": True,   # 忽略缓存强制重算（数据源迁移后置 True，见文末）
+    "force_recalc": False,  # 默认走新鲜度校验；True = 无条件重算（何时须手动置 True 见「因子缓存失效场景」）
 }
 ```
 
@@ -197,7 +209,7 @@ BACKTEST_CONFIG = {
 |---|---|---|
 | a | 样本：代码 60 / 00 / 30（不含科创板、北交所） | LSY 2019 |
 | b | t 月最后交易日有成交 | HQZ |
-| c | t 月成交 ≥ 15 天；过去 12 个月 ≥ 120 天 | LSY |
+| c | t 月成交 ≥ min(15, t 月全市场交易日数) 天（2026-12-10 起，原为固定 15）；过去 12 个月 ≥ 120 天 | LSY |
 | d | 上市满 6 个月（日历，替换原 `listed_days ≥ 60`） | LSY、HQZ |
 | e | t 月最后交易日非 ST / *ST | 顾明等 |
 | f | t 月末不处于待退市（退市整理期，Choice `sector 001026`） | 顾明等 |
@@ -218,6 +230,7 @@ BACKTEST_CONFIG = {
 ### ⚠️ 读任何数字之前：先确认股票池是否剔除最小 30%（规则 g）
 
 规则 g 是唯一会把结论**量级**改掉的设置（新增的 a / c / d / f 四条只让合成夏普在 1.42–1.48 间波动）。
+2026-12-10 **规则 c 门槛改为 min(15, 当月全市场交易日数)**（Louis 定）：2026-02 全市场只有 14 个交易日，固定 15 使该月股票池整月为空（改前 0 只 → 改后 g 关 4,366 / g 开 3,124）。门槛低于 15 的月份只有 2026-02（2005-02 为 13 天，但不在回测区间内，且改前改后都为空）；其余月份股票池逐月不变。影响：所有回测 / ML 结果多出持有月 2026-03（2026-02 末组建），合成等权夏普 g 关 1.529 → 1.542、g 开 1.090 → 1.105，其余月份逐位相同；**因子缓存不受影响**（因子计算不用组建日股票池）。2026-12-10 之前算出的、覆盖到 2026-03 的结果与此后不可直接比（差别仅这一个月）。核对脚本 `scripts/check_rule_c.py`、`scripts/check_rule_c_impact.py`，输出 `output/rule_c_1210/`。
 2026-10-20 新增**规则 h**（默认开）：同一公司重复代码剔除旧码（5 对、520 个股票×月），合成夏普几乎不变（ICIR 加权 1.457 → 1.459），见方法文档 **§二十九**。
 同批、只切换 g 的全量对照（方法文档 **§二十一**、**§二十三**，2026-10-05 现行代码，2007-01 ~ 2026-09）：
 
@@ -293,7 +306,11 @@ BACKTEST_CONFIG = {
 
 **每张表都标明 g 开 / 关。** 2026-10-05 现行代码全量重跑（§二十三；分组修复 §二十一）。
 
-### 单因子（113 个，按 g 关 |ICIR| 前 20）
+### 单因子（10-05 批次 111 个，按 g 关 |ICIR| 前 20）
+
+> 现行代码：`FACTOR_FLAGS` 共 117 个开关、启用 116 个（关闭的 1 个为 `net_profit_yoy`）= 10-05 的 111 个 + 10-10 新增 5 个聚源估值因子。
+> 启用但不在 B110 的 6 个：5 个聚源估值因子（`ep_fwd_hist`、`cfp_fwd_hist`、`ncfp_ttm`、`pe_rev_cagr3y`、`dy_cal_lyr`，不在下表）
+> 与 `seasonality`（在下表所依据的 111 个里，但 ML 面板缺失 87% 被剔除）。
 
 全表 `output/A/stats/_summary_g_on_vs_off_20261005b.csv`（111 个因子；LS 已按 g 关 IC 方向翻转为「做多好的一端」）；
 g 关逐因子文件即 `output/A/stats/`，g 开在 `output/rerun_1005b/g_on/A/stats/`。分组体检 `output/checks/audit_groups_g{off,on}_20261005.csv`。
@@ -460,10 +477,12 @@ ic_series = calc_ic(factor, fwd_ret, method="spearman")
 `universe.py` 已兼容两种格式，不需要在因子代码中额外处理。
 
 **因子缓存失效场景**
-以下情况需将 `force_recalc` 设为 `True`：
-- Database 数据更新（新增交易日）
+当前代码（`main.py` `_cache_stale_reason`）只自动识别两件事：`Database/data/stock/A/*.csv` 的修改时间比缓存新、缓存末月未覆盖 `BACKTEST_END`。
+以下情况须手动 `force_recalc=True`：
+- 只更新了 `data/stock/A/` 以外的数据（财汇 / 聚源 vendor、PIT 面板、行业、`data/factors/ff3_*` 等）
 - 修改了因子计算逻辑
-- 修改了回测时间范围
+- 修改了 `BACKTEST_START`
+（核对 S0-06 修复后再更新本段）
 
 **net_profit 字段**
 唯一仍依赖存档的字段。`net_profit_yoy` 因子回测区间受限于存档（2014~2021）。
@@ -658,8 +677,8 @@ residuals = y - (model.intercept_ + model.predict(X))
 
 | # | 事项 | 说明 |
 |---|---|---|
-| 41 | 成交笔数因子 T1 / T2 | 单笔成交金额、单笔成交量（20 日均值，市值中性化）。数据 `Database/data/trade_count/`，全市场 2005 起。**未建、未测**，方案见 `docs/【方案】分析师预期与成交笔数候选因子.md` |
-| 42 | 分析师因子 A1 – A7 | 预期修正、净上调比例、分歧度、预期 EP、覆盖度、目标价空间、评级变化。数据 `Database/data/analyst/`（月末，2007 起，覆盖约一半股票）。先做：逐月覆盖度定起点、1–3 月 `_py` / `_cy` 拼接、文献核对；多空只在有覆盖股票池内比较；注意一致预期的前视风险。**未建、未测**，方案同上 |
+| 41 | 成交笔数因子 T1 / T2 | 单笔成交金额、单笔成交量（20 日均值，市值中性化）。数据 `Database/data/trade_count/`，全市场 2005 起。2026-11-16 初测（脚本内构建，未进框架）：**控制合成池后无增量**（FM t 0.5 / 1.2），本质是规模 / 流动性；方案文档 §六 |
+| 42 | 分析师因子 A1 – A7 | 预期修正、净上调比例、分歧度、预期 EP、覆盖度、目标价空间、评级变化。数据 `Database/data/analyst/`（月末，2007 起，覆盖约一半股票）。先做：逐月覆盖度定起点、1–3 月 `_py` / `_cy` 拼接、文献核对；多空只在有覆盖股票池内比较；注意一致预期的前视风险。2026-11-16 初测（未进框架）：a1 预期修正、a2 净上调比例、a7 评级控制后仍显著（FM t 4.8 / 5.4 / −3.9，滞后 1 月仍成立）；a6 目标价滞后即失效（疑前视）；a3 / a4 无增量。2026-11-17 增量检验：加入合成池（a1 / a2 / a7 / a5 / l2 一起）等权夏普 g 关 1.53 → 1.81、样本外 2019 起 0.82 → 1.02，g 开 +0.25 / +0.17；加入 ML（B110 + 5）无稳定提升，LGBM 变差（R²_oos 0.12% → −4.05%），原因为 a1 / l2 大量并列值 + 季节性覆盖使树模型识别月份、拟合市场整体（预测中月度成分 30% → 65%），处理方式待定。11-18 逐个加入：合成池加 a1 / a2 / a7 / l2 四个 g 关 1.53 → 1.83（2019 起 0.82 → 1.03），线性 ML 单加全加均无变化，非线性不稳定，伪象只来自 a1 / l2。11-19 核对：加入后回测时长与股票数不变（2007-03 起 236 月），分段每段都有提升，月度多空差 t 4.09 / 3.78（g 关 / 开），但存在选因子与检验同样本、覆盖不均导致的混合打分偏差未拆分、2023 起提升变小三项缺口。**Louis 11-19 决定：暂不加入合成池与 ML，结果留档后续再议**；报告 `output/new_candidates_1116/report.html`，方案同上 §六 |
 
 ### 2026-09-29 遗留
 
@@ -675,9 +694,8 @@ residuals = y - (model.intercept_ + model.predict(X))
 ## 排错备忘
 
 **`force_recalc` 什么时候必须置 True**
-- Database 数据更新（新增交易日）
-- 数据源切换（如本轮 iFinD/Datayes → Choice，`close_adj` 复权基准变了）
-- 修改了因子计算逻辑或回测区间
+当前代码只自动识别 `Database/data/stock/A/*.csv` 的修改时间和缓存末月；其他数据源（vendor、PIT、行业、`data/factors/ff3_*`）更新、
+数据源切换或改因子代码后，须手动 `force_recalc=True`（核对 S0-06 修复后再更新本段；详见「开发注意事项 · 因子缓存失效场景」）。
 
 **`ff3_monthly.csv` 最后一行可能是不完整月份**
 当月未结束时，末行由该月已有的少数交易日合成（例：2026-08-31 只由 8/3~8/5 三天算出）。

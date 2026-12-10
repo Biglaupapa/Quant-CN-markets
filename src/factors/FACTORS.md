@@ -1031,6 +1031,9 @@ GKX 原文中 `beta` 类变量的单变量预测力同样很弱，但在树模�
 | 2026-08-17 | 26 |
 | + 风险/流动性风险激活 | 37 |
 | + 特征扩充（25 个，其中 zero_trades_21 仅供 ML） | **62** |
+| + 会计 48 + turnover_20_ff / turnover_20_ff_neutral + ep_lsy（2026-09-29 ~ 10-03） | **113** |
+| − free_float_ratio、float_shares_chg（2026-10-05 删除） | **111** |
+| + 聚源估值 5 个 ep_fwd_hist / cfp_fwd_hist / ncfp_ttm / pe_rev_cagr3y / dy_cal_lyr（2026-10-10；同期加入的 dy_rpt_lyr、dividend_yield_last 已删除） | **116** 启用（另 `net_profit_yoy` 定义但关闭，`FACTOR_FLAGS` 共 117 个开关） |
 
 **既有结果零影响**（两轮全量重跑均验证）：26 个既有因子的 RankIC / ICIR
 逐项复现（容差 IC < 2e-4、ICIR < 3e-3，0 个不符）；多因子合成等权
