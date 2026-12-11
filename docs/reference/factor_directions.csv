@@ -17,31 +17,31 @@ pb,False,-1,经济先验,-1,文献,Fama-French (1992)；LSY,-0.0541,-0.0503,2007
 bm,True,1,经济先验,1,文献,Fama-French (1992)；LSY,0.0549,0.0508,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 pe_ttm,False,-1,经济先验,-1,文献,Basu (1977)；LSY EP,-0.0316,-0.0462,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 pe1,True,-1,经济先验,-1,文献,Basu (1977)；LSY EP,-0.0326,-0.0474,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-dividend_yield,False,1,经济先验,1,经济,高股息 = 便宜,0.0234,0.0406,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
+dividend_yield,False,1,经济先验,1,文献,Litzenberger-Ramaswamy (1979)；JKP div12m_me；高股息 = 便宜,0.0234,0.0406,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 ep_fwd_hist,False,1,经济先验,1,经济,E/P 越高越便宜,0.0349,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 cfp_fwd_hist,False,1,经济先验,1,文献,Lakonishok-Shleifer-Vishny (1994) CF/P,0.016,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-ncfp_ttm,False,1,经济先验,1,经济,现金流 / 市值越高越便宜,-0.0019,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,方向表与全样本 IC（g 关）不一致
-pe_rev_cagr3y,False,-1,全样本实证（看了 IC 后设定）,-1,经济,类 PEG，越低越便宜,-0.0088,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-dy_cal_lyr,False,1,经济先验,1,经济,同 dividend_yield,0.0258,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
+ncfp_ttm,False,1,无稳定方向（全样本 IC −0.002、ICIR −0.04；+1 仅用于单因子多空定向）,1,经济,现金流 / 市值越高越便宜,-0.0019,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,方向表与全样本 IC（g 关）不一致分母为现金净增加额（含筹资 / 投资），池内 47% 为负，经济含义弱；全样本 IC ≈ 0（−0.002），先验依据不足（阶段 3 第 2 批）。
+pe_rev_cagr3y,False,-1,全样本实证（看了 IC 后设定）,-1,经济,类 PEG，越低越便宜,-0.0088,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,疑含「PE 与增速同为负」的正值（S3-Q21，见核对 §2.3）。
+dy_cal_lyr,False,1,经济先验,1,经济,同 dividend_yield（Litzenberger-Ramaswamy 1979；窗口为上一日历年）,0.0258,,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 ps_ttm,False,-1,经济先验,-1,文献,Barbee-Mukherji-Raines (1996) S/P,-0.0345,-0.0346,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 ev_ebitda,False,-1,经济先验,-1,文献,Loughran-Wellman (2011) 企业倍数,-0.0374,-0.0466,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-est_pe_ftm,False,-1,经济先验,-1,经济,预测 PE 越低越便宜,-0.0381,-0.0428,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-est_peg,False,1,全样本实证（看了 IC 后设定）,-1,经济,PEG 越低越便宜（框架全样本实测为 +1）,0.0582,0.0641,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,方向表与先验不一致
+est_pe_ftm,False,-1,经济先验,-1,经济,预测 PE 越低越便宜,-0.0381,-0.0428,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,一致预期时点不可验证（S1-Q04），池内覆盖 59%、偏大盘。
+est_peg,False,1,全样本实证（看了 IC 后设定，仅作敏感性；先验 −1）,-1,经济（有争议）,PEG 越低越便宜（框架全样本实测为 +1）,0.0582,0.0641,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,2026-12-11 阶段 3 第 2 批：PEG 的截面排序主要由隐含预测增速决定（与 est_pe_ftm/est_peg 秩相关 −0.88），−增速 IC +0.086（ICIR 0.61）> est_peg +0.058 > 1/est_pe +0.040；即 +1 实为「预测增速高的股票收益低」，与 La Porta (1996) 分析师增长过度乐观一致。该文献依据是看过数据后找到的，先验仍记 −1（估值直觉）。各市值三分位 IC 均为正（小 0.044 / 中 0.068 / 大 0.070）。一致预期时点不可验证（S1-Q04）。
 ev2_neutral,False,-1,经济先验（注释写待验证 / 回填）,-1,经济,同规模下 EV 越低越便宜,-0.032,-0.0171,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 size,True,-1,经济先验,-1,文献,Banz (1981)；LSY,-0.0613,-0.0204,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 size2,False,-1,经济先验（注释写待验证 / 回填）,-1,文献,Banz (1981)；LSY,-0.0485,-0.0107,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-ivol,False,,,,,,-0.0698,-0.0719,,无方向表（不进合成；单因子推断不对齐）
-ff3_betas,False,,,,,,-0.0101,-0.0093,,无方向表（不进合成；单因子推断不对齐）
-beta_smb,False,,,,,,0.0124,-0.0131,,无方向表（不进合成；单因子推断不对齐）
-beta_hml,False,,,,,,0.0059,-0.0012,,无方向表（不进合成；单因子推断不对齐）
-capm_beta,False,,,,,,-0.0202,-0.0244,,无方向表（不进合成；单因子推断不对齐）
-ps_gamma,False,,,,,,-0.0052,-0.002,,无方向表（不进合成；单因子推断不对齐）
-ps_liq_beta,False,,,,,,-0.0042,0.0002,,无方向表（不进合成；单因子推断不对齐）
-ap_beta1,False,,,,,,-0.0217,-0.0215,,无方向表（不进合成；单因子推断不对齐）
-ap_beta2,False,,,,,,0.0283,0.0079,,无方向表（不进合成；单因子推断不对齐）
-ap_beta3,False,,,,,,-0.0091,-0.0055,,无方向表（不进合成；单因子推断不对齐）
-ap_beta4,False,,,,,,-0.0159,-0.0015,,无方向表（不进合成；单因子推断不对齐）
-ap_beta5,False,,,,,,0.0269,0.009,,无方向表（不进合成；单因子推断不对齐）
+ivol,False,,,-1,文献,Ang-Hodrick-Xing-Zhang (2006) 特质波动率之谜,-0.0698,-0.0719,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+ff3_betas,False,,,1,文献（有争议）,同 capm_beta（FF3 回归的市场 β）,-0.0101,-0.0093,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+beta_smb,False,,,1,文献（有争议）,Fama-French (1993) 载荷定价为 +1；Daniel-Titman (1997) 认为特征而非载荷定价,0.0124,-0.0131,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+beta_hml,False,,,1,文献（有争议）,同 beta_smb,0.0059,-0.0012,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+capm_beta,False,,,1,文献（有争议）,CAPM / Fama-MacBeth (1973) 为 +1；Frazzini-Pedersen (2014) BAB 低 β 溢价为 −1,-0.0202,-0.0244,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+ps_gamma,False,,,-1,经济,γ 越负越不流动 → 预期收益越高；PS (2003) 定价的是流动性 β 而非 γ 水平,-0.0052,-0.002,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+ps_liq_beta,False,,,1,文献,Pastor-Stambaugh (2003) 流动性 β 溢价,-0.0042,0.0002,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+ap_beta1,False,,,1,文献,Acharya-Pedersen (2005) 流动性调整 CAPM：β1 正价,-0.0217,-0.0215,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
+ap_beta2,False,,,1,文献,Acharya-Pedersen (2005)：β2（流动性共动）正价,0.0283,0.0079,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
+ap_beta3,False,,,-1,文献,Acharya-Pedersen (2005)：β3（收益对市场流动性）负价,-0.0091,-0.0055,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
+ap_beta4,False,,,-1,文献,Acharya-Pedersen (2005)：β4（流动性对市场收益）负价,-0.0159,-0.0015,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
+ap_beta5,False,,,1,文献,Acharya-Pedersen (2005)：净流动性 β 正价,0.0269,0.009,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
 ret_2_1,False,,,,,,-0.0266,-0.0252,,无方向表（不进合成；单因子推断不对齐）
 ret_3_1,False,,,,,,-0.0287,-0.029,,无方向表（不进合成；单因子推断不对齐）
 ret_6_1,False,,,,,,-0.0229,-0.0177,,无方向表（不进合成；单因子推断不对齐）

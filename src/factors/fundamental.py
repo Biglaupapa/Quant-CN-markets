@@ -11,11 +11,11 @@
 #                    ⚠️ 名字是历史遗留：2026-08-17 起为静态口径（不再是原 Datayes 单季年化动态 PE），
 #                       2026-12 起数据为聚源 PELYR（S1-R01 方案 Z）。详见 calc_pe1 docstring
 #   （pb / bm 2026-12 起为聚源 PB，分母为最近一期报告净资产，见 calc_pb）
-#   dividend_yield   股息率 TTM（月末截面，无中性化；2026-10-10 起财汇滚动 12 个月）
+#   dividend_yield   股息率 TTM（月末截面，无中性化；2026-10-12 起聚源滚动 12 个月按除息日，不分红补 0）
 #   size             市值因子 log(总市值)（月末截面，无中性化）
-#                    → 数据源：market_value
+#                    → 数据源：market_value（Choice MV = 总股本含 H/B × A 股价）
 #   size2            流通市值因子 log(流通市值)（月末截面，无中性化）
-#                    → 数据源：neg_market_value
+#                    → 数据源：neg_market_value（财汇 NEGOTIABLEMV，A 股流通市值）
 #   net_profit_yoy   净利润同比增速（季度，滞后3个季度，流通市值+行业双重中性化）
 #
 #   ── 2026-08-17 新增（当时均来自 Choice；ev_ebitda / ev2_neutral 2026-12-11 起改读聚源，#44）──
@@ -37,7 +37,7 @@
 #   其余因子均不做中性化
 #
 # 数据来源标注：
-#   [arch]   来自 _archive/raw_data/ 历史 CSV（2014-2020），现仅 net_profit 依赖
+#   [arch]   来自 _archive/raw_data/ 历史 CSV（Wind，2014-2021），现仅已关闭的 net_profit_yoy 依赖
 #   [db]     来自 Database（data/stock/A/ 为 Choice；pe1 / pb / ev2 / ev_ebitda 及聚源估值因子读 data/vendor/jydb/，
 #            映射见 settings.DATABASE_FIELD_MAP，依赖登记见 config/factor_sources.py）
 #   [orig]   移植自原 因子框架.py
@@ -69,13 +69,13 @@ def _get_log_mktcap(
     use_field: str = "neg_market_value",
 ) -> Optional[pd.DataFrame]:
     """
-    计算月度 log(市值)，直接使用 Datayes 提供的市值字段。
+    计算月度 log(市值)（套逐日清洗掩码后取当月最后有值日）。
 
     Args:
-        use_field: "market_value"    （总市值，用于 Size 因子）
-                   "neg_market_value"（流通市值，默认，用于 Size2 及市值中性化）
+        use_field: "market_value"    （Choice MV：总股本（含 H/B）× A 股价，用于 Size 因子）
+                   "neg_market_value"（财汇 NEGOTIABLEMV：A 股流通市值，默认，用于 Size2 及市值中性化）
 
-    数据覆盖：Datayes market_value / neg_market_value 均从 2004-01-02 起可用。
+    数据覆盖：两字段均从 2005-01-04（DB_START）起可用（Datayes 已于 2026-08 退场）。
     """
     data = load_data([use_field], start=start, end=end)
     mv = data.get(use_field)
@@ -106,7 +106,7 @@ def calc_pb(
 
     数据：pb → 聚源 `PB`（`vendor/jydb/pb_jydb.csv`）。
       - 分母 = **最近一期报告**归母净资产（MRQ，每次定期报告公告日切换），不是年报；
-        市值 = 总股本（含 H/B）× A 股价。
+        市值 = 总股本（含 H/B）× **A 股价**（A+H / B 公司的 H / B 股按 A 股价计，同 size；与 EV 按各自股价不同，S3-Q28）。
       - 2026-12 起由 Choice PB 换为聚源（S1-R01 方案 Z，用户 12-11 定）：Choice 在报告期末即切到
         未公告年报（前视）且历史值多为重述版；聚源按公告日切换、用原始值。
       - 同时起 PB ≤ 0 置 NaN（原为保留负值、排在最便宜一端；用户 12-11 定）。
@@ -165,7 +165,7 @@ def calc_bm(
 
 # -----------------------------------------------------------------------------
 # 3. 市盈率因子（PE TTM）
-#    来源：[db] pe_ttm.csv
+#    来源：[db] pe_ttm.csv（Choice PETTM）
 # -----------------------------------------------------------------------------
 
 def calc_pe_ttm(
@@ -176,7 +176,7 @@ def calc_pe_ttm(
     市盈率 TTM 因子：月末截面值，越小代表越"价值"。
     负值（亏损公司）置为 NaN。无中性化。
 
-    数据：pe_ttm [db: pe_ttm.csv]（Datayes，2004+）
+    数据：pe_ttm [db: pe_ttm.csv]（Choice PETTM，2005+；阶段 1 核对：分母跳变 89% 落在财报公告后 0–4 天，时点通过）
     """
     data = load_data(["pe_ttm"], start=start, end=end)
     pe = data.get("pe_ttm")
@@ -233,7 +233,7 @@ def calc_pe1(
 
 # -----------------------------------------------------------------------------
 # 5. 股息率因子（Dividend Yield）
-#    来源：[db] dividend_ratio.csv
+#    来源：[db] 聚源 DividendRatio（vendor/jydb/dividend_ratio_ttm_jydb.csv；Choice dividend_ratio.csv 不用于因子）
 # -----------------------------------------------------------------------------
 
 def calc_dividend_yield(
@@ -270,7 +270,7 @@ def calc_dividend_yield(
 
 # -----------------------------------------------------------------------------
 # 6. 市值因子（SIZE）— 总市值
-#    数据：market_value（Datayes getMktDivYield，2004+）
+#    数据：market_value（Choice MV，2005+）
 # -----------------------------------------------------------------------------
 
 def calc_size(
@@ -281,7 +281,9 @@ def calc_size(
     Size 因子：log(总市值)，月末取值。
     不做中性化（市值因子本身是中性化的控制变量，不宜自我中性化）。
 
-    数据：market_value（Datayes，2004+）
+    数据：market_value（Choice MV，2005+）= 总股本（含 H / B 股与限售股）× **A 股价**——A+H / B 公司的 H / B 股
+    按 A 股价计（与 pb / bm 的市值同口径，与 ev2_neutral 的 EV 按各自股价不同；核对 S3-Q28，#20 结论：
+    与 A 股市值版秩相关 0.996、IC / 夏普无差别，维持）
     """
     mask = build_investable_mask(start=start, end=end, freq="D")
     log_mktcap = _get_log_mktcap(start, end, mask, use_field="market_value")
@@ -295,7 +297,7 @@ def calc_size(
 
 # -----------------------------------------------------------------------------
 # 7. 流通市值因子（SIZE2）— 流通市值
-#    数据：neg_market_value（Datayes getMktEqud，2004+）
+#    数据：neg_market_value（财汇 NEGOTIABLEMV，2005+）
 # -----------------------------------------------------------------------------
 
 def calc_size2(
@@ -307,7 +309,7 @@ def calc_size2(
     与 Size（总市值）的差异体现在限售股比例较高的个股上。
     不做中性化。
 
-    数据：neg_market_value（Datayes，2004+）
+    数据：neg_market_value（财汇 NEGOTIABLEMV，A 股流通市值，2005+）
     """
     mask = build_investable_mask(start=start, end=end, freq="D")
     log_mktcap = _get_log_mktcap(start, end, mask, use_field="neg_market_value")
@@ -469,12 +471,14 @@ def calc_est_pe_ftm(
 
     与 pe_ttm 的区别在于分母是分析师一致预期盈利而非已实现盈利，含前瞻信息。
 
-    ⚠️ 覆盖率仅约 51%——只有被分析师跟踪的标的才有值，天然偏向大盘股。
-    该因子实际只对半个市场发声，且这半个市场不是随机抽样，解读时须注意选择偏差。
+    ⚠️ **历史时点未验证**（核对 S1-Q04 / S3-Q24）：Choice 一致预期的历史值是否为当时可见的预测无法从数据验证，
+    不能排除供应商事后修订或回填；进入 ML（A59 / B110）有残余前视风险，是否接受由用户定。
+    ⚠️ 覆盖：组建池（g 关）内正值约 58%（2007 约 38%、2015 约 68%、2025 约 51%）——只有被分析师跟踪的标的
+    才有值，有覆盖股票的市值分位中位 0.65、无覆盖 0.29，偏向大盘，解读时须注意选择偏差。
 
     负值置为 NaN。无中性化。
 
-    数据：est_pe_ftm [db: est_pe_ftm.csv]（Choice ESTPEFTM，2005+）
+    数据：est_pe_ftm [db: est_pe_ftm.csv]（Choice ESTPEFTM，2005+；历史时点未验证）
     """
     data = load_data(["est_pe_ftm"], start=start, end=end)
     pe = data.get("est_pe_ftm")
@@ -502,24 +506,33 @@ def calc_est_peg(
     """
     预测 PEG 因子：预测 PE / 预测盈利增速，越小代表「成长性相对估值」越便宜。
 
-    ⚠️ 两重注意：
-      1. 覆盖率与 est_pe_ftm 相同（约 51%），同样偏向大盘股
-      2. PEG 是「比率的比率」，分母增速接近 0 时数值会爆炸，噪声天然大于 PE
+    ⚠️ 注意：
+      1. **历史时点未验证**（S1-Q04 / S3-Q24），同 est_pe_ftm；进入 ML 有残余前视风险，是否接受由用户定
+      2. 覆盖：组建池内正值约 55%，偏向大盘股
+      3. PEG 是「比率的比率」，分母增速接近 0 时数值会爆炸，噪声天然大于 PE
+      4. 截面排序主要由**预测增速**决定（与隐含增速秩相关约 −0.88），方向表 +1 是全样本实证、仅作敏感性
+         （先验 −1；核对 S3-Q23）
 
-    负值置为 NaN（增速为负时 PEG 无经济含义）。无中性化。
+    只保留 **PEG > 0 且预测 PE > 0**（即预测 PE、预测增速同为正）；原先只过滤 PEG > 0，
+    预测 PE 与增速同为负时比值为正会被留下（核对 S3-Q22，2026-12-11 修，约 0.28% 的有值格）。无中性化。
 
-    数据：est_peg [db: est_peg.csv]（Choice ESTPEG，2005+）
+    数据：est_peg [db: est_peg.csv]（Choice ESTPEG，2005+）+ est_pe_ftm（同为 Choice、同日，只用于符号过滤）
     """
-    data = load_data(["est_peg"], start=start, end=end)
-    peg = data.get("est_peg")
+    data = load_data(["est_peg", "est_pe_ftm"], start=start, end=end)
+    peg, pe = data.get("est_peg"), data.get("est_pe_ftm")
 
-    if peg is None:
-        warnings.warn("[fundamental] calc_est_peg: 缺少 est_peg 数据")
+    if peg is None or pe is None:
+        warnings.warn("[fundamental] calc_est_peg: 缺少 est_peg / est_pe_ftm 数据")
         return pd.DataFrame()
 
     mask  = build_investable_mask(start=start, end=end, freq="D")
-    peg_m = to_monthly(apply_universe(peg, mask), method="last")
-    peg_m[peg_m <= 0] = np.nan
+    # 同日且不回退（hub 12-11 裁定）：月末值 = PEG 月内最后有值日的 PEG；只有**同一天**预测 PE > 0 才保留，
+    # 否则置空（不回退到月内更早的日子，月末值语义与原先一致）
+    peg_d = apply_universe(peg, mask)
+    pe_sync = pe.reindex_like(peg_d).fillna(-np.inf).where(peg_d.notna())   # 只在 PEG 有值日有值 → 取到的是同一天
+    peg_m = to_monthly(peg_d, method="last")
+    pe_m  = to_monthly(pe_sync, method="last")
+    peg_m = peg_m.where((peg_m > 0) & (pe_m > 0))
 
     return preprocess(peg_m)
 
@@ -546,6 +559,9 @@ def calc_ev2_neutral(
     数据：ev2 → 聚源 `EnterpriseValueN`（`vendor/jydb/ev_excl_cash_jydb.csv`，2005+；2026-12-11 起，#44）+ neg_market_value。
       - EV = 公司总市值（A 股 × A 股价 + H / B 股 × 各自股价）+ 净负债（剔除货币资金），净负债按定期报告公告日切换
         （Choice EV2 在季末即切到未公告报表，已弃用，对照键 `ev2_choice`）。
+      - ⚠️ 口径（核对 S3-Q26 / S3-Q28）：EV 的股权部分是**公司总价值**（A、H / B 各按自身股价，含限售股），
+        却对 **A 股流通市值** 中性化，残差除「同规模下 EV 偏高 / 偏低」（杠杆）外还混有非流通股占比、
+        H / B 股占比与 A/H 价差等成分。维持现定义（改中性化变量属新口径）。
       - 负债范围与财汇「短期借款 + 长期借款」不同（科目未确认）；2007–2009 约 300 只股票净负债随股价漂移
         （非前视，原因未确认）。换源后该因子 IC 在不受前视影响的月份也变弱，属定义变化（核对第十节 10.6）。
     """

@@ -68,7 +68,7 @@ FACTOR_SOURCE_FIELDS: dict[str, list[str]] = {
     'ps_ttm': ['ps_ttm'] + _INV,
     'ev_ebitda': ['ev_ebitda'] + _INV,
     'est_pe_ftm': ['est_pe_ftm'] + _INV,
-    'est_peg': ['est_peg'] + _INV,
+    'est_peg': ['est_peg', 'est_pe_ftm'] + _INV,   # est_pe_ftm 只用于符号过滤（核对 S3-Q22）
     'ev2_neutral': ['ev2', 'neg_market_value'] + _INV,
     'size': ['market_value'] + _INV,
     'size2': ['neg_market_value'] + _INV,
