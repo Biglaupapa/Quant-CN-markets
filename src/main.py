@@ -37,7 +37,8 @@ from pathlib import Path
 # 确保项目根目录在 Python 路径中
 sys.path.insert(0, str(Path(__file__).parent))
 
-from src.config.factor_sources import factor_source_files, missing_source_files
+from src.config.factor_sources import factor_source_files, missing_source_files, INFERENCE_SOURCE_FILES
+from src.backtest.metrics import single_factor_inference
 from src.config.settings import (
     HIST_START,
     FACTOR_OUTPUT_DIR,
@@ -673,6 +674,45 @@ def _load_factor_cached(
     return factor
 
 
+def _load_alpha_factors(end) -> tuple:
+    """
+    #50 α 回归用的因子收益（收益月索引）：CAPM 主口径 = ff3_monthly 的 MKT（全市场 VW 超额收益），
+    CAPM 稳健性与 CH-3 = ch3_monthly 的 MKT / SMB / VMG。只取 ≤ 回测截止月的行
+    （ff3_monthly 末行可能是未完月）。文件缺失时返回 None 并告警，不中断。
+    """
+    lim = pd.Timestamp(end).to_period("M").to_timestamp("M") + pd.offsets.MonthEnd(1)   # 最后一个组建月的收益月
+    mkt, ch3 = None, None
+    try:
+        ff = pd.read_csv(INFERENCE_SOURCE_FILES["ff3_monthly"], index_col=0, parse_dates=True)
+        mkt = ff["MKT"].loc[:lim].dropna()
+    except Exception as e:
+        warnings.warn(f"[inference] 读取 ff3_monthly 失败，跳过 CAPM α：{e}")
+    try:
+        c = pd.read_csv(INFERENCE_SOURCE_FILES["ch3_monthly"], index_col=0, parse_dates=True)
+        ch3 = c[["MKT", "SMB", "VMG"]].loc[:lim].dropna()
+    except Exception as e:
+        warnings.warn(f"[inference] 读取 ch3_monthly 失败，跳过 CH-3 α：{e}")
+    return mkt, ch3
+
+
+def _write_inference_summary(results, family, directions, market, end, stats_dir) -> None:
+    """单因子显著性汇总（#46 / #50）→ stats_dir/_inference_summary.csv。任何异常只告警，不影响后续步骤。"""
+    try:
+        mkt, ch3 = _load_alpha_factors(end) if market == "A" else (None, None)
+        tab = single_factor_inference(results, family, directions, mkt_ff=mkt, ch3=ch3, lags=6)
+        path = stats_dir / "_inference_summary.csv"
+        tab.to_csv(path)
+        m = tab.attrs["family_size"]
+        n_holm = int((tab.get("ls_p_holm") < 0.05).sum()) if "ls_p_holm" in tab else 0
+        n_bh = int((tab.get("ls_q_bh") < 0.05).sum()) if "ls_q_bh" in tab else 0
+        n_t3 = int(tab["hlz_t3"].fillna(False).astype(bool).sum()) if "hlz_t3" in tab else 0
+        print(f"\n  [显著性] 检验族 {m} 个（开跑时冻结；成功 {int(tab['in_results'].sum())} 个），"
+              f"等权多空 NW(6)：Holm p<5% {n_holm} 个、BH q<5% {n_bh} 个、|t|>3 {n_t3} 个"
+              f"（α 的 p 只作描述，不入族）→ {path.name}")
+    except Exception as e:
+        warnings.warn(f"[inference] 单因子显著性汇总失败：{e}")
+
+
 def _run_single_market(
     market: str,
     market_label: str,
@@ -722,6 +762,8 @@ def _run_single_market(
 
     # --- 步骤 2：逐因子加载（缓存优先）+ 回测 ---
     active_factors = [name for name, flag in active_flags.items() if flag]
+    # 多重检验的族在开跑时冻结 = 全部启用因子（#46，hub 12-11 裁定 FP-R03）：之后失败的因子 p 记缺失，仍计入族大小
+    test_family = list(active_factors)
     print(f"\n[Step 2] 共 {len(active_factors)} 个因子待处理：{active_factors}")
 
     results = {}
@@ -778,6 +820,11 @@ def _run_single_market(
                         "group_ret": grp_ret,
                         "ic_series": ic_series,
                     }
+                    # 市值加权组收益（#40）无条件计算并保存（#46 FP-R03：推断汇总不依赖 save_output）
+                    if cap_w is not None:
+                        with _stage("group_return"):
+                            results[factor_name]["group_ret_vw"] = group_return(
+                                factor, fwd_ret, n_groups=ng, weights=cap_w)
 
                 with _stage("print_report"):
                     print_factor_report(f"{factor_name}{suffix}", grp_ret,
@@ -789,8 +836,7 @@ def _run_single_market(
                         save_report(out_name, grp_ret, ic_series, stats_dir,
                                     freq=freq)
                         if gi == 0 and cap_w is not None:      # 市值加权口径（#40），同一分组成员
-                            save_report(f"{out_name}_vw",
-                                        group_return(factor, fwd_ret, n_groups=ng, weights=cap_w),
+                            save_report(f"{out_name}_vw", results[factor_name]["group_ret_vw"],
                                         ic_series, stats_dir, freq=freq)
                     factor_direction = directions.get(factor_name, 1)
                     with _stage("plot_nav_curve"):
@@ -815,6 +861,10 @@ def _run_single_market(
         print("\n  各因子 RankIC 均值排名：")
         print(ic_df.to_string())
     print("=" * 60)
+
+    # --- 步骤 3b：单因子显著性汇总（#46 NW t + Holm / BH；#50 CAPM / CH-3 α）---
+    # 无条件计算并写出（不依赖 save_output）。只写 _inference_summary.csv，不改其他输出文件。
+    _write_inference_summary(results, test_family, directions, market, end, stats_dir)
 
     # --- 步骤 4：多因子合成打分回测 ---
     if not MULTI_FACTOR_CONFIG.get("run_combine", False):

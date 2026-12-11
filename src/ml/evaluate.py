@@ -151,10 +151,9 @@ def dm_test(e1, e2, dates, nw_lags: int = 6, power: int = 2) -> tuple[float, flo
 
     dbar = d.mean()
     dc = d - dbar
-    var = float((dc ** 2).sum()) / n
-    for lag in range(1, min(nw_lags, n - 1) + 1):
-        g = float((dc[lag:] * dc[:-lag]).sum()) / n
-        var += 2.0 * (1.0 - lag / (nw_lags + 1)) * g
+    # Bartlett 长期方差与单因子 NW t 共用一个实现（backtest.metrics.bartlett_lrv，#46，逐运算与原内联代码相同）
+    from src.backtest.metrics import bartlett_lrv
+    var = bartlett_lrv(dc, nw_lags)
     var /= n
     if not np.isfinite(var) or var <= 0:
         return np.nan, np.nan

@@ -217,6 +217,14 @@ FACTOR_EXTRA_FILES: dict[str, list[str]] = {
 }
 
 
+# 单因子显著性汇总（#46 / #50）读的因子收益文件。只用于 main 步骤 3b 的 α 回归，
+# **不是任何因子缓存的依赖**（不进上面两张表，更新它们不会让因子缓存失效），只参与启动时的缺失检查。
+INFERENCE_SOURCE_FILES: dict[str, Path] = {
+    "ff3_monthly": DB_DATA / "factors" / "ff3_monthly.csv",   # CAPM 主口径 MKT（全市场 VW 超额收益）
+    "ch3_monthly": DB_DATA / "factors" / "ch3_monthly.csv",   # CAPM 稳健性 MKT、CH-3（MKT / SMB / VMG）
+}
+
+
 def factor_source_files(factor_name: str) -> list[Path]:
     """该因子登记的全部源文件（绝对路径）；未登记返回空列表。字段不在映射里时抛 KeyError（登记写错要暴露）。"""
     files = [(DATABASE_DIR / DATABASE_FIELD_MAP[f]).resolve()
@@ -232,4 +240,7 @@ def missing_source_files() -> dict[str, list[Path]]:
         miss = [f for f in factor_source_files(name) if not f.exists()]
         if miss:
             out[name] = miss
+    miss = [p for p in INFERENCE_SOURCE_FILES.values() if not p.exists()]
+    if miss:
+        out["<单因子显著性汇总>"] = miss
     return out

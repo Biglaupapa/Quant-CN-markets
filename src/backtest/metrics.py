@@ -181,3 +181,227 @@ def ic_summary(ic_series: pd.Series) -> dict:
         "|IC|>0.02占比": (valid.abs() > 0.02).mean(),
         "IC>0占比":     (valid > 0).mean(),
     }
+
+
+# -----------------------------------------------------------------------------
+# 单因子显著性：Newey-West t、多重检验校正、CAPM / CH-3 α
+# （待办 #46 / #50；方案 docs/【方案】框架优化 2026-12.md 第三、五节，hub 12-11 裁定）
+# -----------------------------------------------------------------------------
+
+def bartlett_lrv(u: np.ndarray, lags: int) -> float:
+    """
+    去均值序列 u 的 Newey-West 长期方差（Bartlett 权重 1 − l/(L+1)，自协方差除以 n）：
+        Σ_{l=-L..L} w_l · γ_l，γ_l = Σ_t u_t u_{t−l} / n
+    与 ml/evaluate.dm_test 原实现逐运算一致（dm_test 现调用本函数）。L 取 min(lags, n−1)。
+    """
+    n = len(u)
+    var = float((u ** 2).sum()) / n
+    for lag in range(1, min(lags, n - 1) + 1):
+        g = float((u[lag:] * u[:-lag]).sum()) / n
+        var += 2.0 * (1.0 - lag / (lags + 1)) * g
+    return var
+
+
+def nw_mean_test(x: pd.Series, lags: int = 6) -> dict:
+    """
+    月度序列均值的 Newey-West t 检验（双侧，正态近似）。
+    se = sqrt(LRV / n)；与 statsmodels OLS(x, 1) 的 HAC（maxlags=lags, use_correction=False）一致。
+    少于 3 个观测返回 NaN。
+    """
+    v = pd.Series(x).dropna().to_numpy(dtype=np.float64)
+    n = len(v)
+    if n < 3:
+        return {"n": n, "mean": np.nan, "se_nw": np.nan, "t": np.nan, "p": np.nan}
+    m = float(v.mean())
+    var = bartlett_lrv(v - m, lags) / n
+    if not np.isfinite(var) or var <= 0:
+        return {"n": n, "mean": m, "se_nw": np.nan, "t": np.nan, "p": np.nan}
+    se = float(np.sqrt(var))
+    t = m / se
+    return {"n": n, "mean": m, "se_nw": se, "t": t, "p": float(2.0 * stats.norm.sf(abs(t)))}
+
+
+def nw_ols(y: pd.Series, X: pd.DataFrame, lags: int = 6) -> dict:
+    """
+    时序 OLS（自动加常数项 const）+ Newey-West 协方差（Bartlett，maxlags=lags，无小样本修正）：
+        cov = (X'X)^-1 · [Σ_l w_l Σ_t h_t h_{t−l}' （l = −L..L）] · (X'X)^-1，h_t = x_t · e_t
+    与 statsmodels `OLS(y, add_constant(X)).fit(cov_type="HAC", cov_kwds={"maxlags": lags})` 一致
+    （其默认 use_correction=False、正态 p 值）。只用 y 与 X 都非空的行。
+    返回 {"n", "params", "se", "t", "p", "r2"}（各为以 const + X 列为索引的 Series，r2 为数）。
+    X 共线 / 矩阵奇异或病态（条件数 > 1e12）、结果非有限时，全部返回 NaN（不抛错；S2I-R01）。
+    """
+    df = pd.concat([pd.Series(y, name="__y__"), pd.DataFrame(X)], axis=1).dropna()
+    cols = ["const"] + [c for c in df.columns if c != "__y__"]
+    n, k = len(df), len(cols)
+    nan = pd.Series(np.nan, index=cols)
+    if n < k + 3:
+        return {"n": n, "params": nan, "se": nan, "t": nan, "p": nan, "r2": np.nan}
+    yv = df["__y__"].to_numpy(dtype=np.float64)
+    Xv = np.column_stack([np.ones(n)] + [df[c].to_numpy(dtype=np.float64) for c in cols[1:]])
+    XtX = Xv.T @ Xv
+    bad = {"n": n, "params": nan, "se": nan, "t": nan, "p": nan, "r2": np.nan}
+    if not np.all(np.isfinite(XtX)) or np.linalg.matrix_rank(Xv) < k or np.linalg.cond(XtX) > 1e12:
+        return bad
+    try:
+        XtX_inv = np.linalg.inv(XtX)
+    except np.linalg.LinAlgError:
+        return bad
+    beta = XtX_inv @ (Xv.T @ yv)
+    e = yv - Xv @ beta
+    h = Xv * e[:, None]
+    S = h.T @ h
+    for lag in range(1, min(lags, n - 1) + 1):
+        G = h[lag:].T @ h[:-lag]
+        S += (1.0 - lag / (lags + 1)) * (G + G.T)
+    cov = XtX_inv @ S @ XtX_inv
+    dg = np.diag(cov)
+    if not np.all(np.isfinite(beta)) or not np.all(np.isfinite(dg)) or np.any(dg <= 0):
+        return bad
+    se = np.sqrt(dg)
+    t = beta / se
+    p = 2.0 * stats.norm.sf(np.abs(t))
+    ss_res, ss_tot = float(e @ e), float(((yv - yv.mean()) ** 2).sum())
+    return {"n": n, "params": pd.Series(beta, index=cols), "se": pd.Series(se, index=cols),
+            "t": pd.Series(t, index=cols), "p": pd.Series(p, index=cols),
+            "r2": 1.0 - ss_res / ss_tot if ss_tot > 0 else np.nan}
+
+
+def p_adjust(p: pd.Series, method: str = "holm", m: Optional[int] = None) -> pd.Series:
+    """
+    多重检验校正（不依赖 statsmodels）：
+      - "holm"：Holm 逐步下降，控制族错误率；
+      - "bh"  ：Benjamini-Hochberg，返回 q 值（控制 FDR）。
+    族大小 m 默认 = len(p)；可传更大的冻结族大小（hub 12-11 裁定 FP-R03：族在运行开始时冻结为全部
+    启用因子，失败者 p 缺失仍计入族）——缺失 / 未出现的 p 一律按 1 处理（保守）。
+    返回与输入同索引的 Series；缺失 p 的位置返回 NaN。
+    """
+    p = pd.Series(p, dtype="float64")
+    m = len(p) if m is None else int(m)
+    if m < len(p):
+        raise ValueError(f"[metrics] p_adjust：族大小 m={m} 小于 p 的个数 {len(p)}")
+    full = np.ones(m)
+    obs = p.notna().to_numpy()
+    full[: obs.sum()] = p[obs].to_numpy()
+    order = np.argsort(full, kind="mergesort")
+    ps = full[order]
+    i = np.arange(1, m + 1)
+    if method == "holm":
+        adj = np.minimum(1.0, np.maximum.accumulate((m - i + 1) * ps))
+    elif method == "bh":
+        adj = np.minimum(1.0, np.minimum.accumulate((m / i * ps)[::-1])[::-1])
+    else:
+        raise ValueError(f"[metrics] p_adjust：未知 method={method!r}（holm / bh）")
+    back = np.empty(m)
+    back[order] = adj
+    out = pd.Series(np.nan, index=p.index)
+    out[obs] = back[: obs.sum()]
+    return out
+
+
+def factor_alpha(ls: pd.Series, factors: pd.DataFrame, lags: int = 6) -> dict:
+    """
+    多空月收益对因子收益的时序回归 α（NW）。
+
+    月份对齐：`ls` 的索引是**组建月 t**（`engine.group_return` 的行，收益实现在 t+1 月）；
+    `factors` 的索引是**收益月**（ff3_monthly.csv 的 date、ch3_monthly.csv 的 month_end）。
+    故先把 ls 的索引 + 1 个月末，再按月内连接。多空是零成本组合，不减 RF。
+    返回 {"n", "alpha_ann"（= 12 × 月 α）, "t", "p", "betas"（Series）}。
+    """
+    s = pd.Series(ls).dropna()
+    s.index = pd.DatetimeIndex(s.index) + pd.offsets.MonthEnd(1)
+    f = pd.DataFrame(factors).copy()
+    f.index = pd.DatetimeIndex(f.index).to_period("M").to_timestamp("M")
+    r = nw_ols(s, f, lags=lags)
+    return {"n": r["n"], "alpha_ann": float(r["params"]["const"]) * 12, "t": float(r["t"]["const"]),
+            "p": float(r["p"]["const"]), "betas": r["params"].drop("const")}
+
+
+def _guard(row: dict, errors: list, label: str, fn) -> None:
+    """单项计算的异常隔离：fn() 返回 dict 写入 row；出错只记到 errors，该项保持 NaN（S2I-R01）。"""
+    try:
+        row.update(fn())
+    except Exception as e:                          # noqa: BLE001 —— 隔离是本函数的目的
+        errors.append(f"{label}: {type(e).__name__}: {e}"[:200])
+
+
+def single_factor_inference(
+    results: dict,
+    family: list,
+    directions: dict,
+    mkt_ff: Optional[pd.Series] = None,
+    ch3: Optional[pd.DataFrame] = None,
+    lags: int = 6,
+) -> pd.DataFrame:
+    """
+    单因子显著性汇总表（每个族成员一行）。
+
+    - 族 `family` = 运行开始时冻结的全部启用因子；不在 `results` 里（失败）的因子整行为 NaN，但仍计入族大小。
+    - 多空：有方向（`directions`）的因子先对齐 `LS_aligned = direction × (Gn − G1)`，否则用原始 Gn − G1（aligned=False）。
+      本步方向为静态表（步 4 改为逐月方向时须重新构造再回归，见方案第八节门禁 2）。
+    - 主检验 = 等权多空均值 NW t；IC 均值、市值加权多空均值各自在族内另做 Holm / BH（辅助）。
+    - α（CAPM 用 `mkt_ff`；CAPM 稳健性用 ch3["MKT"]；CH-3 用 ch3[MKT, SMB, VMG]）的 p 只作描述，**不进检验族**。
+      α 为**描述性**结果：ff3_monthly 的月度 MKT 与日度复合不完全一致（最大 4.3%，原因未确认，阶段 6 追查）。
+    - 异常隔离（S2I-R01）：每个因子的 IC / 等权多空 / 市值加权多空 / 每组 α 各自 try，失败项为 NaN 并记入
+      `errors` 列，不影响其他因子与族大小。
+    """
+    rows = {}
+    for f in family:
+        res = results.get(f)
+        d = directions.get(f)
+        # 方向只对实际有结果的因子有意义（S2I-R02）：缺失行 aligned=False、direction=NaN
+        row = {"in_results": res is not None,
+               "direction": d if (d is not None and res is not None) else np.nan,
+               "aligned": bool(res is not None and d is not None)}
+        errs: list = []
+        if res is not None:
+            sign = d if d is not None else 1
+
+            def _ic():
+                ic = nw_mean_test(res["ic_series"], lags)
+                return dict(n_months_ic=ic["n"], ic_mean=ic["mean"], ic_t_nw=ic["t"], ic_p=ic["p"])
+            _guard(row, errs, "ic", _ic)
+
+            specs = []
+            if mkt_ff is not None:
+                specs.append(("capm", pd.DataFrame({"MKT": mkt_ff})))
+            if ch3 is not None:
+                specs.append(("capm_ch3mkt", ch3[["MKT"]]))
+                specs.append(("ch3", ch3[["MKT", "SMB", "VMG"]]))
+            for tag, key in [("ls", "group_ret"), ("vw_ls", "group_ret_vw")]:
+                g = res.get(key)
+                if g is None or "LS" not in g:
+                    continue
+                ls = g["LS"] * sign
+                pre = f"{tag}_" if tag == "vw_ls" else ""
+
+                def _mean(ls=ls, tag=tag):
+                    r = nw_mean_test(ls, lags)
+                    return {f"n_months_{tag}": r["n"], f"{tag}_mean": r["mean"],
+                            f"{tag}_t_nw": r["t"], f"{tag}_p": r["p"]}
+                _guard(row, errs, f"{tag}_mean", _mean)
+                for name, X in specs:
+                    def _alpha(ls=ls, X=X, name=name, pre=pre):
+                        a = factor_alpha(ls, X, lags)
+                        out_ = {f"{pre}{name}_alpha_ann": a["alpha_ann"], f"{pre}{name}_t": a["t"],
+                                f"{pre}{name}_p": a["p"], f"{pre}n_months_{name}": a["n"]}
+                        for b, v in a["betas"].items():
+                            out_[f"{pre}{name}_b_{b.lower()}"] = float(v)
+                        return out_
+                    _guard(row, errs, f"{pre}{name}_alpha", _alpha)
+        row["errors"] = "; ".join(errs) if errs else ""
+        rows[f] = row
+    out = pd.DataFrame.from_dict(rows, orient="index")
+    out.index.name = "factor"
+    m = len(family)
+    for tag in ["ls", "ic", "vw_ls"]:
+        if f"{tag}_p" not in out:
+            out[f"{tag}_p"] = np.nan
+        if f"{tag}_p" in out:
+            out[f"{tag}_p_holm"] = p_adjust(out[f"{tag}_p"], "holm", m)
+            out[f"{tag}_q_bh"] = p_adjust(out[f"{tag}_p"], "bh", m)
+    if "ls_t_nw" not in out:
+        out["ls_t_nw"] = np.nan
+    if "ls_t_nw" in out:
+        out["hlz_t3"] = (out["ls_t_nw"].abs() > 3).where(out["ls_t_nw"].notna())   # Harvey-Liu-Zhu (2016) 门槛
+    out.attrs["family_size"] = m
+    return out
