@@ -241,17 +241,25 @@ MOMENTUM_LONG            = 12    # 中期动量因子长端（月）
 MOMENTUM_SKIP            = 1     # 中期动量因子跳过最近 N 月（避免短期反转）
 TURNOVER_WINDOW          = 20    # 换手率滚动窗口（交易日）
 AMIHUD_WINDOW_MONTHS     = 3     # Amihud 滚动窗口（月）
-AMIHUD_LAG_MONTHS        = 1     # Amihud 滞后月数（避免前瞻偏差）
+AMIHUD_LAG_MONTHS        = 1     # Amihud 额外滞后月数：adapted Amihud，沿用 Amihud (2002) 用上期数据的做法；
+                                 # 不是为防前视（t 月末成交已知），JKP ami_126d 不滞后（核对 M9，2026-12-11）
 ILLIQ_SCALE              = 1e5   # Amihud 缩放系数（成交额已换算为百万元后使用）
 VOLATILITY_WINDOW        = 30    # 短期波动率窗口（交易日）
+# 复牌首日收益（核对 M1，2026-12-11 hub 裁定）：日收益只在有成交日算、分母为上一个有成交日收盘。
+# 单股统计量（volatility_30 / amihud / amihud_zero_adj / roll_spread / overnight_ret）默认保留复牌首日
+# （CRSP / JKP 口径；该收益可能是多日累计）。设为整数 N 时，停牌 > N 个交易日后的复牌首日置空（敏感性，默认关）。
+RESUME_RETURN_MAX_GAP: "int | None" = None
 
 # 需要额外数据的复杂因子（FF3 / 市场收益率序列）
 CAPM_BETA_WINDOW         = 240   # CAPM Beta 滚动窗口（交易日，≈12个月）
+MIN_STOCK_OBS            = 120   # capm_beta 与 FF3 滚动回归（ivol / ff3_betas / beta_smb / beta_hml）的个股最少有效日（核对 M11）
 IVOL_WINDOW_MONTHS       = 12    # 特质波动率 FF3 回归窗口（月）
 PS_GAMMA_MIN_OBS         = 10    # Pastor-Stambaugh Gamma 最小月内观测数
 PS_BETA_WINDOW_MONTHS    = 36    # PS Liquidity Beta 滚动窗口（月）
 AP_BETA_WINDOW_MONTHS    = 36    # Acharya-Pedersen Beta 滚动窗口（月）
-AP_C1, AP_C2, AP_C3      = 0.25, 0.30, 60.0  # AP illiquidity cost 参数
+AP_C1, AP_C2, AP_C3      = 0.25, 0.30, 60.0  # AP illiquidity cost 参数。C3=60 沿用参照实现 factorcal.py
+                                             # （AP 2005 原文美股为 30，参照实现因 A 股 P^M 增长更快上调为 60）
+LIQ_AR_MIN_MONTHS        = 24    # PS / AP 市场流动性 AR 的扩展窗口最少月数（只用 ≤ t，核对 M6 / M7）
 
 # 基本面因子
 PB_NEUTRALIZE_SIZE       = True  # PB 是否做市值中性化

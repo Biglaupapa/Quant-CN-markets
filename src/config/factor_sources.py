@@ -32,6 +32,7 @@ DB_DATA = Path("/Users/louis/MyProjects/Database/data")   # FACTOR_EXTRA_FILES �
 _INV = ["trade_status", "is_st", "listing_days"]
 _IND = ["vendor/jydb/industry_sw_jydb.csv"]       # 申万一级（时点）：会计因子的市值 + 行业中性化
 _FF3D = ["factors/ff3_daily.csv"]                 # ff3_builder 派生产物：β / IVOL / PS 类
+# 2026-12-11（核对 M1）：β / IVOL / PS / AP 类改用有成交日收益，新增读 trade_status
 
 
 def _pit(field: str, *kinds: str) -> list[str]:
@@ -71,18 +72,18 @@ FACTOR_SOURCE_FIELDS: dict[str, list[str]] = {
     'ev2_neutral': ['ev2', 'neg_market_value'] + _INV,
     'size': ['market_value'] + _INV,
     'size2': ['neg_market_value'] + _INV,
-    'ivol': ['close_adj'],
-    'ff3_betas': ['close_adj'],
-    'beta_smb': ['close_adj'],
-    'beta_hml': ['close_adj'],
-    'capm_beta': ['close_adj'],
-    'ps_gamma': ['amt', 'close_adj'],
-    'ps_liq_beta': ['amt', 'close_adj', 'neg_market_value'],
-    'ap_beta1': ['amt', 'close_adj', 'neg_market_value'],
-    'ap_beta2': ['amt', 'close_adj', 'neg_market_value'],
-    'ap_beta3': ['amt', 'close_adj', 'neg_market_value'],
-    'ap_beta4': ['amt', 'close_adj', 'neg_market_value'],
-    'ap_beta5': ['amt', 'close_adj', 'neg_market_value'],
+    'ivol': ['close_adj', 'trade_status'],
+    'ff3_betas': ['close_adj', 'trade_status'],
+    'beta_smb': ['close_adj', 'trade_status'],
+    'beta_hml': ['close_adj', 'trade_status'],
+    'capm_beta': ['close_adj', 'trade_status'],
+    'ps_gamma': ['amt', 'close_adj', 'trade_status'],
+    'ps_liq_beta': ['amt', 'close_adj', 'neg_market_value', 'trade_status'],
+    'ap_beta1': ['amt', 'close_adj', 'neg_market_value', 'trade_status'],
+    'ap_beta2': ['amt', 'close_adj', 'neg_market_value', 'trade_status'],
+    'ap_beta3': ['amt', 'close_adj', 'neg_market_value', 'trade_status'],
+    'ap_beta4': ['amt', 'close_adj', 'neg_market_value', 'trade_status'],
+    'ap_beta5': ['amt', 'close_adj', 'neg_market_value', 'trade_status'],
     'ret_2_1': ['close_adj'] + _INV,
     'ret_3_1': ['close_adj'] + _INV,
     'ret_6_1': ['close_adj'] + _INV,

@@ -54,6 +54,15 @@ USE_ADJ_PRICE = True   # True = 后复权；False = 不复权
 
 ## 微观结构因子（`src/factors/microstructure.py`）
 
+> **2026-12-11 核对修订（阶段 3 第 1 批，`docs/【核对】阶段3-因子.md` §1.7–1.8；数值待阶段 8 重跑）**
+> - **日收益口径（M1，只适用 A 股；港股无交易状态字段，沿用旧口径）**：日收益只在有成交日（`trade_status == 1`）算，分母 = 上一个有成交日的收盘，停牌日为空（原先停牌日沿用旧价、记成 0 收益）。
+>   单股统计量（`volatility_30`、`amihud(_neutral)`、`amihud_zero_adj(_neutral)`、`roll_spread`、`overnight_ret`）**保留复牌首日**（CRSP / JKP 口径，**该收益可能是多日累计**；
+>   `settings.RESUME_RETURN_MAX_GAP = N` 可把停牌 > N 日后的复牌首日置空，敏感性开关，默认关）；
+>   对市场回归的因子（`capm_beta`、`ivol`、`ff3_betas`、`beta_smb`、`beta_hml`、`ps_gamma`、`ps_liq_beta`、`ap_beta1–5`）**复牌首日一律丢**，当月零成交的月收益为空。
+> - `cs_spread` 两日窗口改为 (t−1, t)（S0-01，消除 1 日前视）；`amihud_zero_adj` 的 NT 改用未掩码交易状态（原恒为 0）；
+>   `reversal_20` 有效日门槛生效；`ivol` / FF3 β 窗口改为正好 12 个月；`capm_beta` 与 FF3 回归个股最少 120 个有效日；
+>   `ps_liq_beta` 按参照实现补 V 缩放与双解释变量 AR、扩展窗口；`ap_beta1–5` 按参照实现改用市场流动性 AR(2) 新息、扩展窗口（**参照实现版，不是 AP 原文复现**）。
+
 ---
 
 ### 1. reversal_20 — 短期反转
@@ -151,7 +160,8 @@ $$\text{ILLIQ}_{i,t} = \frac{1}{D} \sum_{d=1}^{D} \frac{|R_{i,d}|}{\text{Amt}_{i
 其中 $D$ 为过去 3 个月的交易日数，$\text{Amt}$ 为成交额（元），除以 $10^6$ 换算为百万元，
 `ILLIQ_SCALE = 1e5` 为缩放系数，使因子数值在合理范围内。
 
-**滞后处理**：因子整体滞后 `AMIHUD_LAG_MONTHS = 1` 个月，避免月末数据前瞻偏差。
+**滞后处理**：因子整体再滞后 `AMIHUD_LAG_MONTHS = 1` 个月——adapted Amihud，沿用 Amihud (2002) 用上期数据的做法；
+**不是为防前视**（t 月末成交已知），JKP `ami_126d` 不滞后（核对 M9，数值不变）。
 
 **因子方向**：正向（ILLIQ 越大 = 流动性越差 = G5；G5 未来收益越高）
 
@@ -188,7 +198,8 @@ $$\text{ILLIQ}_{i,t} = \frac{1}{D} \sum_{d=1}^{D} \frac{|R_{i,d}|}{\text{Amt}_{i
 
 $$\text{ILLIQ\_ZA}_{i,t} = \ln\!\left(\text{mean}\!\left(\frac{|R_{i,d}|}{\text{Vol}_{i,d}}\right)\right) \times (NT_t + 1)$$
 
-其中 $NT_t$ 为当月零交易日（成交量为 0）占比，对零流动性日期施加更大惩罚。
+其中 $NT_t$ 为当月停牌日（`trade_status == 0`）占上市期内交易日的比例，对零流动性日期施加更大惩罚；
+月内有效日 ≥ 10。⚠️ 2026-12-11 前 NT 是在套了「有成交」掩码之后才统计的，恒为 0，修正项从未生效（核对 M3 / S0-17）。
 使用成交量（股数）而非成交额。
 
 **因子方向**：正向（同 amihud）
@@ -220,8 +231,10 @@ $$\text{ILLIQ\_ZA}_{i,t} = \ln\!\left(\text{mean}\!\left(\frac{|R_{i,d}|}{\text{
 
 **计算公式**（Corwin & Schultz, 2012）：
 
-$$\beta = (\ln H_t/L_t)^2 + (\ln H_{t+1}/L_{t+1})^2, \quad
-  \gamma = (\ln \max(H_t,H_{t+1}) / \min(L_t,L_{t+1}))^2$$
+$$\beta = (\ln H_{t-1}/L_{t-1})^2 + (\ln H_t/L_t)^2, \quad
+  \gamma = (\ln \max(H_{t-1},H_t) / \min(L_{t-1},L_t))^2$$
+
+两日窗口 (t−1, t)，估计值记在窗口结束日 t（2026-12-11 起；原为 (t, t+1)，月末最后一天含下月首日数据，核对 S0-01）。
 
 $$\alpha = \frac{\sqrt{2\beta}-\sqrt{\beta}}{3-2\sqrt{2}} - \sqrt{\frac{\gamma}{3-2\sqrt{2}}}, \quad
   \text{Spread} = \frac{2(e^\alpha - 1)}{1+e^\alpha}$$
@@ -713,9 +726,9 @@ r_m = MKT + Rf          # ff3_daily.csv 两列相加
 
 **构建**：240 交易日滚动窗口，月末取值，闭式解 β = Cov(r_i, r_m) / Var(r_m)。
 用**原始收益**而非超额收益——rf 在截面上是常数，被截距吸收，β 完全相同。
-最少 `MIN_ROLLING_VALID_DAYS`(=10) 个有效观测。
+最少 `MIN_STOCK_OBS`(=120) 个有效日（2026-12-11 前为 10，核对 M11）；日收益按「对市场回归」口径（停牌日、复牌首日为空）。
 
-**数据**：`close_adj`（日度）+ `ff3_daily`（推 r_m）
+**数据**：`close_adj`（日度）+ `trade_status` + `ff3_daily`（推 r_m）
 **性质**：风险载荷类，非特征类。原始 β 中位数约 1.07（合理）。
 **来源**：[af] `factorcal.py: FactorBeta`
 
@@ -760,10 +773,11 @@ r^e_{i,d+1} = θ + φ·r_{i,d} + γ·sign(r^e_{i,d})·v_{i,d} + ε
 
 ### 27. ps_liq_beta — PS 流动性 Beta（36 月滚动）
 
-**构建**四步：
-1. 市场流动性水平 γ_t = γ 的**流通市值加权**截面均值
-2. 一阶差分 Δγ_t
-3. 流动性冲击 L_t = Δγ_t 对其滞后一期做 AR(1) 的**残差**（不可预测部分）
+**构建**（2026-12-11 起按参照实现 `factorcal.py: FactorLiquidityBeta` 补齐，核对 M6 / M7）：
+1. 有效集 I_t = γ 在 t 与 t−1 都有值的股票；Δγ_t = (V_t/V_1)·mean_{I_t}(γ_{i,t} − γ_{i,t−1})，V = I_t 内流通市值之和
+2. γ̂_t = (V_{t−1}/V_1')·mean_{I_t}(γ_{i,t})
+3. 流动性冲击 L_t = 100 × [Δγ_t = a + b·Δγ_{t−1} + c·(V_{t−2}/V_1')·γ̂_{t−1} + u_t 的残差]，系数用**扩展窗口**（只用 ≤ t，≥ 24 个月）。
+   第三项照参照实现为二次 V 缩放，PS 原文是否如此未核。原实现为市值加权 γ 的一阶差分 + **全样本** AR(1)（前视，S0-16）
 4. 逐股 36 月滚动回归 `r_i = α + b·r_m + c·L_t + ε`，取 **c** 为因子。
    `r_i` 用**全部可得**的月度收盘到收盘收益（2026-10-05 前误用组建日股票池筛选后的收益，覆盖 69% → 76%；方法文档 §二十三）
 
@@ -776,10 +790,16 @@ r^e_{i,d+1} = θ + φ·r_{i,d} + γ·sign(r^e_{i,d})·v_{i,d} + ε
 **构建**：先把 Amihud 非流动性折算成交易成本（AP 式 (12)）
 
 ```
-c_i,t = min(AP_C1 + AP_C2 · ILLIQ_i,t · mv_ratio_t,  AP_C3)      # 0.25 / 0.30 / 60
+c_i,t = min(AP_C1 + AP_C2 · ILLIQ_i,t · P^M_{t−1},  AP_C3)      # 0.25 / 0.30 / 60
 ```
 
-`mv_ratio` = 市场总市值相对基期的比值（通胀调整，上限 30）。随后 36 月滚动：
+> **2026-12-11 起为「参照实现版」（`factorcal.py: FactorLiquidityBetaAP`，核对 M7），不是 AP 原文复现**：
+> P^M_{t−1} = 上月市场总流通市值 / 首月（原为当月、上限 30 倍）；R_M = 日收益按**前一交易日**流通市值加权、月内复利（参照实现用当日市值；原实现为月收益按月末市值截面加权）；c_M = t 月末市值加权 c_i；U_M = c_M 的 AR(2) 新息（**扩展窗口**，只用 ≤ t，≥ 24 个月；参照实现为全样本）；
+> β1 = Cov(R_i, R_M)、β2 = Cov(c_i, U_M)、β3 = Cov(R_i, U_M)、β4 = Cov(c_i, R_M)，分母 Var(R_M − U_M)；个股级 36 月滚动、每个协方差 ≥ 24 个有效月。
+> 与 AP 原文差异：个股级（原文组合级）、C3 = 60（原文 30，参照实现因 A 股 P^M 增长更快上调）、个股 c_i 用水平值、市值口径（参照实现的 marketvalue.csv 未能核实）。
+> 下表为 2026-08 旧实现（水平值协方差）的结果，待阶段 8 重跑。
+
+旧实现：`mv_ratio` = 市场总市值相对基期的比值（通胀调整，上限 30）。随后 36 月滚动：
 
 | | 定义 | AP 理论预期 | 实测均值 |
 |---|---|---|---|
