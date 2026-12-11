@@ -37,6 +37,8 @@ cap = _month_end_rows(num(d["a_market_value"])).reindex(index=mask.index, column
 
 # 信号（t 月末可得）
 pe = _month_end_rows(num(d["pe_ttm"])).reindex(index=mask.index, columns=cols)
+# pb 经 loader 读，2026-12 起为聚源 PB（最近一期报告净资产；S1-R01 方案 Z），BM 数字与此前不同。
+# 负 PB 不过滤（hub 12-11 定）：保持与 LSY 复现一致；框架因子 pb / pb_chg_12 则把 PB ≤ 0 置空。
 pb = _month_end_rows(num(d["pb"])).reindex(index=mask.index, columns=cols)
 ep, bm = 1 / pe.replace(0, np.nan), 1 / pb.replace(0, np.nan)
 cadj = num(d["close_adj"]); r_d = cadj / cadj.shift(1) - 1

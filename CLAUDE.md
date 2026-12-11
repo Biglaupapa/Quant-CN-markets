@@ -121,8 +121,10 @@ Quant/                       # git 跟踪：仅 src/ + 项目文件（数据/结
 | `market_value` | `market_value.csv` | Choice | `size`、会计 `*_me` 因子分母 |
 | `neg_market_value` | `vendor/caihui/wide/neg_market_value_caihui.csv` | 财汇 | 中性化、`size2`、FF3 |
 | `a_market_value` | `vendor/caihui/wide/a_market_value_caihui.csv` | 财汇 | 规则 g、组合市值加权、LSY / CH |
-| `pb` / `pe_ttm` / `ps_ttm` / `ev2` / `ev_ebitda` / `est_pe_ftm` / `est_peg` | 对应 csv | Choice | 估值因子（`est_*` 覆盖约 51%） |
-| `pe1` | **`pe.csv`** | Choice | Choice `PE`（静态）⚠️ 键名是历史遗留，见下 |
+| `pe_ttm` / `ps_ttm` / `est_pe_ftm` / `est_peg` | 对应 csv | Choice | 估值因子（`est_*` 覆盖约 51%） |
+| `ev2` / `ev_ebitda` | `vendor/jydb/ev_excl_cash_jydb.csv` / `ev_to_ebitda_jydb.csv` | 聚源 | `ev2_neutral` / `ev_ebitda`（2026-12-11 起，#44）。`EnterpriseValueN` = 公司总市值（H / B 股按各自股价）+ 净负债（剔除货币资金，负债范围与财汇「短借 + 长借」不同，科目未确认），净负债按公告日切换；`EVToEBITDA` 的 EBITDA 为最近年报；2007–2009 约 300 只股票净负债随股价漂移（非前视，原因未确认）；EVToEBITDA 缺失以金融股为主。Choice `ev2.csv` / `ev_ebitda.csv` 留作对照键 `ev2_choice` / `ev_ebitda_choice`，不进因子 |
+| `pb` | `vendor/jydb/pb_jydb.csv` | 聚源 | `pb` / `bm` / `pb_chg_12`（2026-12 起，S1-R01 方案 Z）。分母 = **最近一期报告**净资产（MRQ），市值 = 总股本 × A 股价；Choice `pb.csv` 留作对照键 `pb_choice`，不进因子。FF3 / FF5 builder 仍自读 Choice `pb.csv` |
+| `pe1` | `vendor/jydb/pe_lyr_jydb.csv` | 聚源 | 聚源 `PELYR`（静态，最近年报，按公告日切换；2026-12 起）⚠️ 键名是历史遗留，见下；Choice `pe.csv` 留作对照键 `pe1_choice` |
 | `pe_ttm_deducted` | `vendor/caihui/wide/pe_ttm_deducted_caihui.csv` | 财汇 | `ep_lsy`、CH-3 / CH-4 |
 | `pe_mrq_deducted` | `vendor/caihui/wide/pe_mrq_deducted_caihui.csv` | 财汇 | 仅对照，不进因子 |
 | `dividend_ttm` | `vendor/jydb/dividend_ratio_ttm_jydb.csv` | 聚源 | `dividend_yield` 现行数据（滚动 12 月按除息日） |
@@ -152,6 +154,8 @@ Quant/                       # git 跟踪：仅 src/ + 项目文件（数据/结
 > 决定改用 Choice `PE`（静态 PE）顶替并沿用因子名。**这是语义替换而非无损换源**，
 > 该因子历史值已整体改变，不能与 2026-08-17 之前的回测数字比较。
 > Database 侧文件如实命名为 `pe.csv`，映射写在 `DATABASE_FIELD_MAP`。
+>
+> **2026-12 起 `pe1` 再换为聚源 `PELYR`**（同为静态 PE，但按年报公告日切换、用原始值；S1-R01 方案 Z），Choice `pe.csv` 只留作对照键 `pe1_choice`。上面一段是 2026-08 的记录。
 
 **`listing_days` 已于 2026-08-11 切换到 Choice**
 
@@ -231,6 +235,7 @@ BACKTEST_CONFIG = {
 
 规则 g 是唯一会把结论**量级**改掉的设置（新增的 a / c / d / f 四条只让合成夏普在 1.42–1.48 间波动）。
 2026-12-10 **规则 c 门槛改为 min(15, 当月全市场交易日数)**（Louis 定）：2026-02 全市场只有 14 个交易日，固定 15 使该月股票池整月为空（改前 0 只 → 改后 g 关 4,366 / g 开 3,124）。门槛低于 15 的月份只有 2026-02（2005-02 为 13 天，但不在回测区间内，且改前改后都为空）；其余月份股票池逐月不变。影响：所有回测 / ML 结果多出持有月 2026-03（2026-02 末组建），合成等权夏普 g 关 1.529 → 1.542、g 开 1.090 → 1.105，其余月份逐位相同；**因子缓存不受影响**（因子计算不用组建日股票池）。2026-12-10 之前算出的、覆盖到 2026-03 的结果与此后不可直接比（差别仅这一个月）。核对脚本 `scripts/check_rule_c.py`、`scripts/check_rule_c_impact.py`，输出 `output/rule_c_1210/`。
+2026-12-11 **S1-R01 已按方案 Z 换源（代码已改，待阶段 8 重跑）**：`pe1` → 聚源 PELYR、`pb` / `bm` / `pb_chg_12` → 聚源 PB（MRQ 净资产；`pb` 负值、`pb_chg_12` 当期为负置空），缓存按源文件 mtime 失效（`src/config/factor_sources.py`，116 个启用因子全部登记，`scripts/check_factor_sources.py` 核对），旧缓存在 `output/cache_before_z/`；12-11 `ev_ebitda`、`ev2_neutral` 也换为聚源 EVToEBITDA / EnterpriseValueN（#44，核对第十节），旧缓存在 `output/cache_before_ev/`。下面一段是换源前的记录。
 2026-12-10 **估值前视（核对 S1-R01，待重跑）**：Choice 静态 `PE`、`PB`、`EV2`、`EVTOEBITDA` 在报告期末（12-31 / 季末）就切到尚未公告的报表（早 0–4 个月）。受影响：`pe1`、`pb`、`bm`、`pb_chg_12`、`ev_ebitda`、`ev2_neutral`（其中 `pe1`、`bm` 在合成池）及 LSY BM 异象 → **现有这 6 个因子、合成、ML（A59 / B110）的数字均含此前视，待重跑**。修复模块 `src/data/pit_valuation.py` 已建（安全宽表在 `output/pit_valuation/`），但验收 V3 覆盖率未过（PE/PB 96.7%，门槛 98%），**因子尚未切换到安全版**，见 `docs/【核对】阶段1-数据层.md` 第五节。
 2026-10-20 新增**规则 h**（默认开）：同一公司重复代码剔除旧码（5 对、520 个股票×月），合成夏普几乎不变（ICIR 加权 1.457 → 1.459），见方法文档 **§二十九**。
 同批、只切换 g 的全量对照（方法文档 **§二十一**、**§二十三**，2026-10-05 现行代码，2007-01 ~ 2026-09）：
@@ -452,7 +457,7 @@ ENet 多头 33.7% / 25.0%。市值加权下空头组几乎不贡献收益（−1
   `pb` 全区间秩相关 0.98–0.998，变化温和
 - **`pe1` 是语义替换**（单季年化 PE → Choice 静态 `PE`），见「数据源」一节
 - **`est_peg` 方向为 +1**（高 PEG 组收益高），已排除薄截面、分组塌陷、size 马甲；但覆盖仅 51%（分析师跟踪标的，偏大盘），入合成前需分市值域检验
-- **`ev2_neutral`**：原始 `EV2` 为元单位水平量，必须取 log 后对流通市值中性化
+- **`ev2_neutral`**：企业价值为元单位水平量，必须取 log 后对流通市值中性化（2026-12-11 起数据为聚源 `EnterpriseValueN`，#44）
 - **风险因子激活**（2026-08-18）：`r_m = ff3_daily.MKT + Rf`，`ap_betas` 用 `neg_market_value`，未下载新数据
 - **`amihud_vwap` / `close_vwap_dev`** 使用 Choice 独有的日内 VWAP（CRSP / JKP 不提供）
 - **未激活**：`net_profit_yoy`（`net_profit` 仅存档 2014–2021）
@@ -680,6 +685,22 @@ residuals = y - (model.intercept_ + model.predict(X))
 |---|---|---|
 | 41 | 成交笔数因子 T1 / T2 | 单笔成交金额、单笔成交量（20 日均值，市值中性化）。数据 `Database/data/trade_count/`，全市场 2005 起。2026-11-16 初测（脚本内构建，未进框架）：**控制合成池后无增量**（FM t 0.5 / 1.2），本质是规模 / 流动性；方案文档 §六 |
 | 42 | 分析师因子 A1 – A7 | 预期修正、净上调比例、分歧度、预期 EP、覆盖度、目标价空间、评级变化。数据 `Database/data/analyst/`（月末，2007 起，覆盖约一半股票）。先做：逐月覆盖度定起点、1–3 月 `_py` / `_cy` 拼接、文献核对；多空只在有覆盖股票池内比较；注意一致预期的前视风险。2026-11-16 初测（未进框架）：a1 预期修正、a2 净上调比例、a7 评级控制后仍显著（FM t 4.8 / 5.4 / −3.9，滞后 1 月仍成立）；a6 目标价滞后即失效（疑前视）；a3 / a4 无增量。2026-11-17 增量检验：加入合成池（a1 / a2 / a7 / a5 / l2 一起）等权夏普 g 关 1.53 → 1.81、样本外 2019 起 0.82 → 1.02，g 开 +0.25 / +0.17；加入 ML（B110 + 5）无稳定提升，LGBM 变差（R²_oos 0.12% → −4.05%），原因为 a1 / l2 大量并列值 + 季节性覆盖使树模型识别月份、拟合市场整体（预测中月度成分 30% → 65%），处理方式待定。11-18 逐个加入：合成池加 a1 / a2 / a7 / l2 四个 g 关 1.53 → 1.83（2019 起 0.82 → 1.03），线性 ML 单加全加均无变化，非线性不稳定，伪象只来自 a1 / l2。11-19 核对：加入后回测时长与股票数不变（2007-03 起 236 月），分段每段都有提升，月度多空差 t 4.09 / 3.78（g 关 / 开），但存在选因子与检验同样本、覆盖不均导致的混合打分偏差未拆分、2023 起提升变小三项缺口。**Louis 11-19 决定：暂不加入合成池与 ML，结果留档后续再议**；报告 `output/new_candidates_1116/report.html`，方案同上 §六 |
+
+### 2026-12-11 核对遗留（开源对照 + S1-R01）
+
+核对记录 `docs/【核对】阶段1-数据层.md` 第七节；实现方案 `docs/【方案】框架优化 2026-12.md`（**review 同意后再动代码**）。统一在本轮数据更新结束后、阶段 8 重跑前做。
+
+| # | 事项 | 阶段 | 说明 |
+|---|---|---|---|
+| 43 | S1-R01 方案 Z 接入（**改口径，Louis 12-11 已定**）**⏳ 2026-12-11 代码与文档已改（未提交），待 review 复核，之后阶段 8 重跑** | 3 改代码 / 7 文档 / 8 重跑 | `pe1` → 聚源 `PELYR`（`vendor/jydb/pe_lyr_jydb.csv`）；`pb` / `bm` / `pb_chg_12` → 聚源 `PB`（`pb_jydb.csv`，分母改为**最近一期报告**净资产）；`pb` 负值、`pb_chg_12` 当期为负一律置空。缓存由 `factor_sources.py` 依赖登记按源文件 mtime 自动失效（旧缓存已移到 `output/cache_before_z/`），不再需要手动失效；重跑单因子、合成、ML、组重要性、LSY BM。FF3 / FF5 自读 Choice `pb.csv`，不受影响（PB 双来源须登记）。方案文档 §一 |
+| 44 | EV 两因子换聚源 **⏳ 2026-12-11 核对完（阶段 1 文档第十节），代码与文档已改（未提交），待 review 复核，之后阶段 8 重跑** | 3 / 8 | Louis 定**不关**：`data` 抽聚源 `EnterpriseValueN`、`EVToEBITDA`（公司总市值口径，含 H/B 按各自股价），抽完 quant 核时点、覆盖、A+H/B 口径，合规即换 `ev2_neutral` / `ev_ebitda`。hub 12-11 裁定两个都换：`ev2` → `ev_excl_cash_jydb.csv`、`ev_ebitda` → `ev_to_ebitda_jydb.csv`，对照键 `ev2_choice` / `ev_ebitda_choice`；`ev2_neutral` 定义有变化（负债口径不同，不受前视影响的月份 IC 也变弱）。旧缓存在 `output/cache_before_ev/` |
+| 45 | 开源对照 #3：两个并列报告口径（默认不变） | 4 | ① 断点只用非最小 30% 股票（= g 开池）定，g 关池全体入组（JKP `non_mc`）；② 市值加权设权重上限（JKP VW-cap）。方案文档 §二 |
+| 46 | 开源对照 #4：单因子显著性 | 4 代码 / 7 文档 | 多空均值 NW(6) t、IC 均值 NW(6) t，全部测试因子做 Holm 与 BH-FDR 校正，输出跨因子汇总表。方案文档 §三 |
+| 47 | 开源对照 #5：金融股 | 3 | 只量化、不改口径：池内金融股占比，`lev` / `ca_cl` / `caliq_cl` / `cash_at` / `noa_at` 等剔不剔金融股的 IC 差。方案文档 §四 |
+| 48 | SZ-R01 登记（只登记） | 7 | 聚源 PE 83 例早于财汇公告日切换，其中 21 个 g 关（19 个 g 开）股票·月疑 1 日前视；需聚源 `InfoPublDate` 才能定 |
+| 49 | S1-Q01 登记（只登记，不改 Database） | 7 | 会计 PIT 面板截止于日历月末，月末遇周末 / 假期时 1–5 天前视（4.2% 报告，4 月最重）；阶段 7 写进方法文档已知局限 |
+| 50 | 开源对照补 1：单因子 CAPM α、CH-3 α | 4 代码 / 7 报告 | CAPM 主口径用 `Database/data/factors/ff3_monthly.csv` 的 `MKT`（全市场市值加权），`ch3_monthly.csv` 的 `MKT` 版作稳健性；CH-3 用 `ch3_monthly.csv` 的 `MKT+SMB+VMG`。**LS 组建月 +1 个月对齐收益月**，`ff3_monthly` 末行未完月剔除。先按逐月方向构造 `LS_aligned[t] = direction[t] × LS_raw[t]` 再回归，NW(6)，报年化 α 与 t，g 关 / 开分别标注；α 的 p 只作描述，不进 #46 检验族。与 #46 共用 NW 函数、同一张汇总表。方案文档 §五（hub 12-11 裁定） |
+| 51 | 开源对照补 2：方向来源 + 主合成方向规则 + 2005 预热（**改口径**，hub 12-11 已裁定） | 3 标注 / 4 代码 / 8 重跑 | 启用的 116 个因子里方向表只覆盖 31 个；建 `docs/reference/factor_directions.csv`（先验、类别、依据、实证样本区间）。主合成方向 = **扩展窗口过去 IC 均值符号、至少 18 个月**（只用 IC ≤ t−1），24 / 36 个月与全样本静态方向作敏感性（`output/<市场>/stats/sensitivity_direction/`）。S0-15 扩为因子、组建池、月度收益、IC 全部从 2005 预热，输出仍从 2007-01 起；组建池 2005-07 才非空，到 2007-01 恰有 18 个月 IC，故门槛 18 保 2007 起点。方案文档 §六 |
 
 ### 2026-09-29 遗留
 

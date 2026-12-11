@@ -108,16 +108,23 @@ DATABASE_FIELD_MAP = {
     "vwap_adj":        "vwap_adj.csv",         # 后复权
     # 基本面估值（快照）
     "pe_ttm":           "pe_ttm.csv",           # 市盈率 TTM（Choice PETTM）
-    # ⚠️ 键名 pe1 是历史遗留，文件其实是 Choice 的 PE（最近年报静态市盈率）。
-    #    原 Datayes pe1 = 市值/(最新单季净利×4)，是单季年化动态 PE；Choice 26 个字段
-    #    里没有净利润，重建不出该口径（与 PE 秩相关仅 0.20~0.43），故于 2026-08-17
-    #    改用 PE 顶替并沿用旧因子名。这是语义替换，该因子历史值已整体改变。
-    "pe1":              "pe.csv",               # Choice PE（静态市盈率）
+    # ⚠️ 键名 pe1 是历史遗留：原 Datayes pe1 = 单季年化动态 PE，2026-08-17 改为 Choice PE（静态），
+    #    2026-12 再改为聚源 PELYR（静态，最近年报）。
+    # S1-R01 方案 Z（核对 docs/【核对】阶段1-数据层.md 第七节；用户 12-11 定）：Choice 静态 PE / PB
+    #    在报告期末就切到未公告年报（0–4 个月前视）且历史值多为事后重述；聚源 PELYR 99.2% 在公告日
+    #    0–1 个交易日切换、可检测重述样本中 98.4% 为原始值。市值 = 总股本（含 H/B）× A 股价。
+    #    残留：83 例早于财汇公告日切换（其中 21 个 g 关股票·月疑 1 日前视，待办 #48 只登记）。
+    "pe1":              "../../vendor/jydb/pe_lyr_jydb.csv",   # 聚源 PELYR（静态市盈率，最近年报）
+    "pe1_choice":       "pe.csv",               # Choice PE —— 仅作新旧对照，不进任何因子、不进 ML
     # 市盈率（TTM、扣非；财汇 PETTMNPAAEI）→ ep_lsy、CH-3/CH-4 VMG（2026-10-02，替代最新报告期年化口径）
     "pe_ttm_deducted":  "../../vendor/caihui/wide/pe_ttm_deducted_caihui.csv",
     # 市盈率（最新报告期年化、扣非；财汇 PEMRQNPAAEI）——仅作对照，不进因子
     "pe_mrq_deducted":  "../../vendor/caihui/wide/pe_mrq_deducted_caihui.csv",
-    "pb":               "pb.csv",               # 市净率（Choice PB）
+    # 市净率：聚源 PB（S1-R01 方案 Z）。分母 = **最近一期报告**归母净资产（MRQ，每次定期报告公告日切换），
+    #    不是年报；疑似扣除其他权益工具（永续债 / 优先股，未确认）。市值 = 总股本（含 H/B）× A 股价。
+    #    注意 FF3 / FF5 builder 自读 Choice pb.csv（不经本映射），框架内 PB 有两个来源。
+    "pb":               "../../vendor/jydb/pb_jydb.csv",       # 聚源 PB（MRQ 净资产）
+    "pb_choice":        "pb.csv",               # Choice PB（年报口径、含前视）—— 仅作新旧对照，不进任何因子、不进 ML
     # ⚠️ Choice LASTESTDIVIDEND 实为「最近一次分红每股 ÷ 当前股价」，停止分红后一直沿用（2026-10-10 实测），
     #    不是 TTM 股息率。2026-10-11 Louis 决定：数据保留、**不用于任何因子**（原因见 FACTORS.md §14）；
     #    dividend_yield 用下面的财汇滚动口径
@@ -137,8 +144,15 @@ DATABASE_FIELD_MAP = {
     "pe_to_rev_cagr3y": "../../vendor/jydb/pe_to_rev_cagr3y_jydb.csv",   # PE TTM ÷ 营收三年复合增速
     "dividend_cal_lyr": "../../vendor/jydb/dividend_ratio_cal_lyr_jydb.csv",  # 股息率：上一日历年按除息日（%，不分红记 0）
     "ps_ttm":           "ps_ttm.csv",           # 市销率 TTM（Choice PSTTM）
-    "ev2":              "ev2.csv",              # 企业价值(剔除货币资金)，单位：元
-    "ev_ebitda":        "ev_ebitda.csv",        # 企业倍数 EV2/EBITDA
+    # 企业价值：聚源 EnterpriseValueN / EVToEBITDA（2026-12-11 起，待办 #44；核对 docs/【核对】阶段1-数据层.md 第十节）。
+    #   Choice EV2 / EVTOEBITDA 在季末 / 年末就切到未公告报表（S1-Q03）。聚源净负债、EBITDA 按公告日切换。
+    #   口径：EV = 公司总市值（A 股 × A 股价 + H / B 股 × 各自股价）+ 净负债（剔除货币资金）；负债范围与财汇
+    #   「短期借款 + 长期借款」不同（科目未确认）；EBITDA = 最近年报（非 TTM）；2007–2009 约 300 只股票净负债
+    #   随股价漂移（非前视，原因未确认）；EVToEBITDA 缺失以金融股为主（无 EBITDA）。
+    "ev2":              "../../vendor/jydb/ev_excl_cash_jydb.csv",  # 聚源 EnterpriseValueN（元）
+    "ev_ebitda":        "../../vendor/jydb/ev_to_ebitda_jydb.csv",  # 聚源 EVToEBITDA（EBITDA 为最近年报）
+    "ev2_choice":       "ev2.csv",              # Choice EV2 —— 仅作新旧对照，不进任何因子、不进 ML
+    "ev_ebitda_choice": "ev_ebitda.csv",        # Choice EVTOEBITDA —— 仅作新旧对照，不进任何因子、不进 ML
     "est_pe_ftm":       "est_pe_ftm.csv",       # 预测市盈率（未来12月），覆盖约 51%
     "est_peg":          "est_peg.csv",          # 预测 PEG，覆盖约 51%
     # 市值（三个相似但不同的指标，用途见登记表）

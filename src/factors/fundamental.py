@@ -8,8 +8,9 @@
 #   bm               账面市值比 log(1/PB)（月末截面，无中性化，正向因子）
 #   pe_ttm           市盈率 TTM（月末截面，无中性化）
 #   pe1              市盈率（月末截面，无中性化）
-#                    ⚠️ 名字是历史遗留，2026-08-17 起实为 Choice PE（静态口径），
-#                       不再是原 Datayes 的单季年化动态 PE。详见 calc_pe1 docstring
+#                    ⚠️ 名字是历史遗留：2026-08-17 起为静态口径（不再是原 Datayes 单季年化动态 PE），
+#                       2026-12 起数据为聚源 PELYR（S1-R01 方案 Z）。详见 calc_pe1 docstring
+#   （pb / bm 2026-12 起为聚源 PB，分母为最近一期报告净资产，见 calc_pb）
 #   dividend_yield   股息率 TTM（月末截面，无中性化；2026-10-10 起财汇滚动 12 个月）
 #   size             市值因子 log(总市值)（月末截面，无中性化）
 #                    → 数据源：market_value
@@ -17,9 +18,9 @@
 #                    → 数据源：neg_market_value
 #   net_profit_yoy   净利润同比增速（季度，滞后3个季度，流通市值+行业双重中性化）
 #
-#   ── 2026-08-17 新增（均来自 Choice）────────────────────────────────────────
+#   ── 2026-08-17 新增（当时均来自 Choice；ev_ebitda / ev2_neutral 2026-12-11 起改读聚源，#44）──
 #   ps_ttm           市销率 TTM（月末截面，无中性化）覆盖 100%
-#   ev_ebitda        企业倍数 EV2/EBITDA（月末截面，无中性化）覆盖 98%
+#   ev_ebitda        企业倍数 EV/EBITDA（月末截面，无中性化）聚源，池内覆盖约 98%
 #   est_pe_ftm       预测市盈率（未来12月，月末截面，无中性化）⚠️ 覆盖仅约 51%
 #   est_peg          预测 PEG（月末截面，无中性化）⚠️ 覆盖仅约 51%
 #   ev2_neutral      log(企业价值剔除货币资金)（月末截面，**流通市值中性化**）
@@ -32,12 +33,13 @@
 #
 # 中性化说明：
 #   net_profit_yoy 做流通市值+行业双重中性化
-#   ev2_neutral    做流通市值中性化（EV2 是水平量，不中性化即为市值代理）
+#   ev2_neutral    做流通市值中性化（企业价值是水平量，不中性化即为市值代理）
 #   其余因子均不做中性化
 #
 # 数据来源标注：
 #   [arch]   来自 _archive/raw_data/ 历史 CSV（2014-2020），现仅 net_profit 依赖
-#   [db]     来自 Database/data/stock/A/（2005-至今，已 100% Choice）
+#   [db]     来自 Database（data/stock/A/ 为 Choice；pe1 / pb / ev2 / ev_ebitda 及聚源估值因子读 data/vendor/jydb/，
+#            映射见 settings.DATABASE_FIELD_MAP，依赖登记见 config/factor_sources.py）
 #   [orig]   移植自原 因子框架.py
 # =============================================================================
 
@@ -92,7 +94,7 @@ def _get_log_mktcap(
 
 # -----------------------------------------------------------------------------
 # 1. 市净率因子（PB）
-#    来源：[arch] PB.csv / [db] pb.csv
+#    来源：[db] 聚源 PB（vendor/jydb/pb_jydb.csv，2026-12 起，S1-R01 方案 Z）
 # -----------------------------------------------------------------------------
 
 def calc_pb(
@@ -100,10 +102,14 @@ def calc_pb(
     end: Optional[str] = None,
 ) -> pd.DataFrame:
     """
-    市净率因子（PB）：月末截面值，越小代表越"价值"。
-    无中性化。
+    市净率因子（PB）：月末截面值，越小代表越"价值"。PB ≤ 0 置 NaN。无中性化。
 
-    数据：pb [arch: PB.csv] / [db: pb.csv]
+    数据：pb → 聚源 `PB`（`vendor/jydb/pb_jydb.csv`）。
+      - 分母 = **最近一期报告**归母净资产（MRQ，每次定期报告公告日切换），不是年报；
+        市值 = 总股本（含 H/B）× A 股价。
+      - 2026-12 起由 Choice PB 换为聚源（S1-R01 方案 Z，用户 12-11 定）：Choice 在报告期末即切到
+        未公告年报（前视）且历史值多为重述版；聚源按公告日切换、用原始值。
+      - 同时起 PB ≤ 0 置 NaN（原为保留负值、排在最便宜一端；用户 12-11 定）。
     """
     data = load_data(["pb"], start=start, end=end)
     pb = data.get("pb")
@@ -115,12 +121,15 @@ def calc_pb(
     mask = build_investable_mask(start=start, end=end, freq="D")
     pb_m = to_monthly(apply_universe(pb, mask), method="last")
 
+    # PB <= 0（归母净资产为负）无意义，置 NaN（与 calc_bm 一致；2026-12 起）
+    pb_m[pb_m <= 0] = np.nan
+
     return preprocess(pb_m)
 
 
 # -----------------------------------------------------------------------------
 # 2. 账面市值比因子（B/M）
-#    来源：[arch] PB.csv / [db] pb.csv（取倒数后取对数）
+#    来源：[db] 聚源 PB（取倒数后取对数；2026-12 起，S1-R01 方案 Z）
 # -----------------------------------------------------------------------------
 
 def calc_bm(
@@ -132,7 +141,8 @@ def calc_bm(
     越大代表估值越低（价值股），正向因子（高 B/M → 高预期收益）。
     参考 Fama-French HML 构建逻辑，无中性化。
 
-    数据：pb [arch: PB.csv] / [db: pb.csv]
+    数据：pb → 聚源 `PB`（`vendor/jydb/pb_jydb.csv`），账面值 = **最近一期报告**归母净资产（MRQ），
+    不是 FF 的年报账面值；市值 = 总股本（含 H/B）× A 股价。2026-12 起由 Choice 换源（S1-R01 方案 Z）。
     """
     data = load_data(["pb"], start=start, end=end)
     pb = data.get("pb")
@@ -183,8 +193,8 @@ def calc_pe_ttm(
 
 
 # -----------------------------------------------------------------------------
-# 4. 动态市盈率因子（PE1）
-#    来源：[db] pe1.csv（Datayes getMktEqud.PE1）
+# 4. 市盈率因子（PE1，键名历史遗留，现为静态 PE）
+#    来源：[db] 聚源 PELYR（vendor/jydb/pe_lyr_jydb.csv，2026-12 起，S1-R01 方案 Z）
 # -----------------------------------------------------------------------------
 
 def calc_pe1(
@@ -194,15 +204,18 @@ def calc_pe1(
     """
     市盈率因子：月末截面值，越小代表估值越低。负值（亏损公司）置为 NaN。无中性化。
 
-    ⚠️ 口径已于 2026-08-17 变更，因子名是历史遗留：
-      旧（Datayes pe1）= 市值 / (最新单季净利 × 4)，单季年化动态 PE
-      新（Choice PE） = 市值 / 最近年报净利，静态 PE
+    ⚠️ 因子名是历史遗留，口径变更两次：
+      2026-08-17 前（Datayes pe1）= 市值 / (最新单季净利 × 4)，单季年化动态 PE
+      2026-08-17 起（Choice PE）  = 市值 / 最近年报净利，静态 PE
+      2026-12 起（聚源 PELYR）     = 同为静态 PE（最近年报），但按年报**公告日**切换、用原始值
+                                    （Choice 在 12-31 就切到未公告年报且多为重述值；S1-R01 方案 Z）。
+                                    市值 = 总股本（含 H/B）× A 股价。
 
     换源原因：Datayes 停更于 2026-07-17，而 Choice 的 26 个字段里没有净利润，
     无法重建单季年化口径（与 PE 秩相关仅 0.20~0.43）。因此这不是无损换源，
     该因子的历史值已整体改变，不能与 2026-08-17 之前的回测数字直接比较。
 
-    数据：pe1 [db: pe.csv]（Choice PE，2005+）
+    数据：pe1 → 聚源 PELYR（`vendor/jydb/pe_lyr_jydb.csv`，2005+）；Choice 原值留作对照键 `pe1_choice`
     """
     data = load_data(["pe1"], start=start, end=end)
     pe1 = data.get("pe1")
@@ -407,8 +420,8 @@ def calc_ps_ttm(
 
 
 # -----------------------------------------------------------------------------
-# 10. 企业倍数因子（EV2 / EBITDA）
-#     来源：[db] ev_ebitda.csv（Choice EVTOEBITDA）
+# 10. 企业倍数因子（EV / EBITDA）
+#     来源：[db] 聚源 EVToEBITDA（vendor/jydb/ev_to_ebitda_jydb.csv，2026-12-11 起，#44）
 # -----------------------------------------------------------------------------
 
 def calc_ev_ebitda(
@@ -422,7 +435,11 @@ def calc_ev_ebitda(
     2026-08-14 截面非空 98.1%，其中 16.9% 为负（EBITDA 为负的亏损公司），
     与 PE 一样置为 NaN。无中性化。
 
-    数据：ev_ebitda [db: ev_ebitda.csv]（Choice EVTOEBITDA，2005+）
+    数据：ev_ebitda → 聚源 `EVToEBITDA`（`vendor/jydb/ev_to_ebitda_jydb.csv`，2005+；2026-12-11 起，#44）。
+      - EV = 公司总市值（H / B 股按各自股价）+ 净负债（剔除货币资金）；EBITDA = **最近年报**（非 TTM），
+        按年报公告日切换（Choice 在 12-31 即切到未公告年报，已弃用，对照键 `ev_ebitda_choice`）。
+      - 缺失以金融股为主（银行 / 非银无 EBITDA）；组建池内覆盖约 98%（Choice 2007–12 仅约 85%）。
+      - 上面「截面非空 98.1%、16.9% 为负」是 2026-08 Choice 的数字；聚源池内负值约 7.5%。
     """
     data = load_data(["ev_ebitda"], start=start, end=end)
     ev = data.get("ev_ebitda")
@@ -508,8 +525,8 @@ def calc_est_peg(
 
 
 # -----------------------------------------------------------------------------
-# 13. 企业价值因子（log EV2，市值中性化）
-#     来源：[db] ev2.csv（Choice EV2）
+# 13. 企业价值因子（log EV，市值中性化）
+#     来源：[db] 聚源 EnterpriseValueN（vendor/jydb/ev_excl_cash_jydb.csv，2026-12-11 起，#44）
 # -----------------------------------------------------------------------------
 
 def calc_ev2_neutral(
@@ -517,16 +534,20 @@ def calc_ev2_neutral(
     end: Optional[str] = None,
 ) -> pd.DataFrame:
     """
-    企业价值（剔除货币资金）因子：log(EV2) 后做流通市值中性化。
+    企业价值（剔除货币资金）因子：log(EV) 后做流通市值中性化（EV 为聚源 EnterpriseValueN，2026-12-11 起）。
 
-    ⚠️ 为什么必须中性化：EV2 是以「元」为单位的水平量（2026-08-14 截面中位数
+    ⚠️ 为什么必须中性化：企业价值是以「元」为单位的水平量（Choice EV2 2026-08-14 截面中位数
     约 62 亿），不是比率。原样使用本质上就是一个市值代理，会与 size 因子高度共线，
     跑出来的信号只是规模溢价的复制品。取对数后对 log(流通市值) 回归取残差，
     剥离规模成分，剩下的才是「同等规模下企业价值偏高/偏低」这一独立信息。
 
     非正值置为 NaN（取对数要求），中性化方式：size。
 
-    数据：ev2 [db: ev2.csv]（Choice EV2，2005+）+ neg_market_value
+    数据：ev2 → 聚源 `EnterpriseValueN`（`vendor/jydb/ev_excl_cash_jydb.csv`，2005+；2026-12-11 起，#44）+ neg_market_value。
+      - EV = 公司总市值（A 股 × A 股价 + H / B 股 × 各自股价）+ 净负债（剔除货币资金），净负债按定期报告公告日切换
+        （Choice EV2 在季末即切到未公告报表，已弃用，对照键 `ev2_choice`）。
+      - 负债范围与财汇「短期借款 + 长期借款」不同（科目未确认）；2007–2009 约 300 只股票净负债随股价漂移
+        （非前视，原因未确认）。换源后该因子 IC 在不受前视影响的月份也变弱，属定义变化（核对第十节 10.6）。
     """
     data = load_data(["ev2"], start=start, end=end)
     ev2 = data.get("ev2")

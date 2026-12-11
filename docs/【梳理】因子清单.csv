@@ -13,10 +13,10 @@ cs_spread,量价/风险,microstructure.py:499,Corwin-Schultz 两日高低价价�
 roll_spread,量价/风险,microstructure.py:573,"2√(−Cov(r_t,r_{t−1}))，Cov≥0 置 NaN",close_adj,日频→当月,1 个月（配对≥9）,0,去极值±3σ → 标准化,开,是,-1,是,是,是,是,2 流动性,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；Cov≥0 置 NaN（约 57% 股票-月无值）与文献置 0 不同
 overnight_ret,量价/风险,microstructure.py:658,open_adj/close_adj_{t-1} − 1 的月均,"open_adj, close_adj",日频→月均,1 个月,0,去极值±3σ → 标准化,开,是,1,是,是,是,是,1 价格趋势,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 volatility_30,量价/风险,microstructure.py:691,30 日日收益标准差,close_adj,日频→月末,30 日（min 10）,0,去极值±3σ → 标准化,开,是,-1,是,是,是,是,3 风险,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
-pb,估值/基本面,fundamental.py:98,PB 月末值,pb(Choice PB),日频→月末,—,0（数据商 PB 的财报时点未核）,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
-bm,估值/基本面,fundamental.py:126,−log(PB)，PB≤0 置 NaN,pb,日频→月末,—,0,去极值±3σ → 标准化,开,是,1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
+pb,估值/基本面,fundamental.py:98,PB 月末值，PB≤0 置 NaN（2026-12 起）,pb→聚源 PB（vendor/jydb/pb_jydb.csv；MRQ 净资产；总股本×A 股价）,日频→月末,—,0（按公告日切换，S1-R01 方案 Z）,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
+bm,估值/基本面,fundamental.py:133,−log(PB)，PB≤0 置 NaN,pb→聚源 PB（MRQ 净资产，2026-12 起）,日频→月末,—,0,去极值±3σ → 标准化,开,是,1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 pe_ttm,估值/基本面,fundamental.py:161,PE_TTM，≤0 置 NaN,pe_ttm(Choice PETTM),日频→月末,—,0（数据商 TTM 时点未核）,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
-pe1,估值/基本面,fundamental.py:190,Choice 静态 PE（键名历史遗留），≤0 置 NaN,pe1→pe.csv(Choice PE),日频→月末,—,0,去极值±3σ → 标准化,开,是,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；语义替换（原单季年化 PE）
+pe1,估值/基本面,fundamental.py:198,聚源静态 PE（键名历史遗留），≤0 置 NaN,pe1→聚源 PELYR（vendor/jydb/pe_lyr_jydb.csv；总股本×A 股价；2026-12 起）,日频→月末,—,0,去极值±3σ → 标准化,开,是,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；语义替换（原单季年化 PE）
 dividend_yield,估值/基本面,fundamental.py:226,滚动 12 月股息率；同表有估值记录时 NULL 补 0,"dividend_ttm(聚源 DividendRatio), pcf_ncf_ttm(判据)",日频→月末,12 月（数据商）,0,去极值±3σ → 标准化,开,,1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 ep_fwd_hist,估值/基本面,fundamental.py:570,1/动态PE（历史季节占比外推），≤0 置 NaN,pe_fwd_hist(聚源),日频→月末,—,0,去极值±3σ → 标准化,开,,1,是,,,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；不在 B110
 cfp_fwd_hist,估值/基本面,fundamental.py:580,1/动态市现率（经营现金流）,pcf_ocf_fwd_hist(聚源),日频→月末,—,0,去极值±3σ → 标准化,开,,1,是,,,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；不在 B110
@@ -24,10 +24,10 @@ ncfp_ttm,估值/基本面,fundamental.py:590,1/市现率（现金净增加额 TT
 pe_rev_cagr3y,估值/基本面,fundamental.py:600,PE_TTM ÷ 营收 3 年 CAGR，≤0 置 NaN,pe_to_rev_cagr3y(聚源),日频→月末,—,0,去极值±3σ → 标准化,开,,-1,是,,,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；不在 B110
 dy_cal_lyr,估值/基本面,fundamental.py:610,上一日历年股息率,dividend_cal_lyr(聚源),日频→月末,日历年,0,去极值±3σ → 标准化,开,,1,是,,,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；不在 B110
 ps_ttm,估值/基本面,fundamental.py:381,PS_TTM，≤0 置 NaN,ps_ttm(Choice PSTTM),日频→月末,—,0,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
-ev_ebitda,估值/基本面,fundamental.py:414,EV2/EBITDA，≤0 置 NaN,ev_ebitda(Choice),日频→月末,—,0,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
+ev_ebitda,估值/基本面,fundamental.py:427,EV/EBITDA，≤0 置 NaN,ev_ebitda→聚源 EVToEBITDA（vendor/jydb/ev_to_ebitda_jydb.csv；EBITDA 为最近年报；2026-12-11 起）,日频→月末,—,0,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 est_pe_ftm,估值/基本面,fundamental.py:446,一致预期 PE（未来 12 月），≤0 置 NaN,est_pe_ftm(Choice),日频→月末,—,0（一致预期时点未核）,去极值±3σ → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；覆盖约 51%
 est_peg,估值/基本面,fundamental.py:481,一致预期 PEG，≤0 置 NaN,est_peg(Choice),日频→月末,—,0,去极值±3σ → 标准化,开,,1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；覆盖约 51%，方向 +1
-ev2_neutral,估值/基本面,fundamental.py:515,log(EV2) 对 log 流通市值残差,"ev2(Choice), neg_market_value",日频→月末,—,0,去极值±3σ → 流通市值中性化 → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
+ev2_neutral,估值/基本面,fundamental.py:532,log(EV) 对 log 流通市值残差,"ev2→聚源 EnterpriseValueN（vendor/jydb/ev_excl_cash_jydb.csv；公司总市值口径；2026-12-11 起）, neg_market_value",日频→月末,—,0,去极值±3σ → 流通市值中性化 → 标准化,开,,-1,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 size,估值/基本面,fundamental.py:263,log(总市值，含 H/B 股按 A 股价),market_value(Choice MV),日频→月末,—,0,去极值±3σ → 标准化,开,是,-1,是,是,是,是,2 流动性,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）；与规则 g / 市值加权用的 A 股市值不同口径（#20 已结案维持）
 size2,估值/基本面,fundamental.py:288,log(流通市值),neg_market_value(财汇),日频→月末,—,0,去极值±3σ → 标准化,开,,-1,是,是,是,是,2 流动性,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 net_profit_yoy,估值/基本面,fundamental.py:314,单季净利同比，滞后 3 季,net_profit(存档 Wind 2014–2021),季度→月末 ffill(2),4 季,3 季,去极值±3σ → 市值+申万一级行业中性化（log 流通市值）→ 标准化,关,,1,,,,,,FACTOR_FLAGS=False，未激活
@@ -67,7 +67,7 @@ age,扩充(expansion),expansion.py:414,log(上市交易日数),listing_days(Choi
 ep,扩充(expansion),expansion.py:451,1/PE_TTM，≤0 置 NaN,pe_ttm(Choice),日频→月末,—,0,去极值±3σ → 标准化,开,,,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 ep_lsy,扩充(expansion),expansion.py:462,1/PE_TTM 扣非，负值保留,pe_ttm_deducted(财汇 PETTMNPAAEI),日频→月末,—,0,去极值±3σ → 标准化,开,,,是,,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 sp,扩充(expansion),expansion.py:482,1/PS_TTM,ps_ttm(Choice),日频→月末,—,0,去极值±3σ → 标准化,开,,,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
-pb_chg_12,扩充(expansion),expansion.py:487,PB_m/PB_{m-12} − 1,pb,月末,12 月,0,去极值±3σ → 标准化,开,,,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
+pb_chg_12,扩充(expansion),expansion.py:487,PB_m/PB_{m-12} − 1，两端 PB>0（2026-12 起）,pb→聚源 PB（MRQ 净资产）,月末,12 月,0,去极值±3σ → 标准化,开,,,是,是,是,是,4 估值与基本面,日度输入先套逐日清洗掩码（status=1 & 非ST & listed_days≥60）
 ni_be,会计,accounting.py:153,TTM 归母净利 / 归母权益,财汇三表 PIT（income/balance/cashflow）,财报按公告日（月末 PIT）,TTM / 时点,公告日即可用（无额外滞后）,去极值±3σ → 市值+申万一级行业中性化（log 流通市值）→ 标准化,开,,,是,,是,是,4 估值与基本面,财汇 PIT 月末面板（按公告日展开，_meta__enddate = 月末可见最新报告期）；输出套月末清洗掩码
 niq_at,会计,accounting.py:154,TTM 净利 / 总资产,财汇三表 PIT（income/balance/cashflow）,财报按公告日（月末 PIT）,TTM / 时点,公告日即可用（无额外滞后）,去极值±3σ → 市值+申万一级行业中性化（log 流通市值）→ 标准化,开,,,是,,是,是,4 估值与基本面,财汇 PIT 月末面板（按公告日展开，_meta__enddate = 月末可见最新报告期）；输出套月末清洗掩码
 ope_be,会计,accounting.py:155,TTM 营业利润 / 归母权益,财汇三表 PIT（income/balance/cashflow）,财报按公告日（月末 PIT）,TTM / 时点,公告日即可用（无额外滞后）,去极值±3σ → 市值+申万一级行业中性化（log 流通市值）→ 标准化,开,,,是,,是,是,4 估值与基本面,财汇 PIT 月末面板（按公告日展开，_meta__enddate = 月末可见最新报告期）；输出套月末清洗掩码

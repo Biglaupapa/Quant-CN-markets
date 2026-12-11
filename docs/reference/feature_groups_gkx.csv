@@ -15,7 +15,7 @@ capm_beta,3 风险,False,文献,CAPM β；JKP beta_60m（窗口不同）,FACTORS
 ret_6_0,1 价格趋势,False,文献,JKP ret_6_0,代码[gkx]+JKP对照表
 ret_36_13,1 价格趋势,False,文献,De Bondt & Thaler (1985),代码[gkx]
 ap_beta2,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
-pb_chg_12,4 估值与基本面,False,框架自定义,PB 12 月变化率,代码docstring
+pb_chg_12,4 估值与基本面,False,框架自定义,PB 12 月变化率（聚源 PB，MRQ 净资产，2026-12 起）,代码docstring
 size,2 流动性,False,文献,市值（Banz 1981；Fama & French 1993）,未记录，本次凭记忆补，待核
 turnover_20_ff_neutral,2 流动性,False,文献改造,turnover_20_ff + 流通市值中性化,代码docstring
 reversal_20,1 价格趋势,False,文献改造,JKP ret_1_0（20 交易日）,JKP对照表
@@ -74,14 +74,14 @@ ocf_debt,4 估值与基本面,True,文献,JKP ocf_debt,JKP对照表（名称对�
 cs_spread,2 流动性,False,文献,Corwin & Schultz (2012),代码docstring+FACTORS.md
 pe_ttm,4 估值与基本面,False,文献改造,JKP ni_me 的倒数形式（Choice PETTM）,未记录，本次凭记忆补，待核
 sale_gr1,4 估值与基本面,True,文献,JKP sale_gr1,JKP对照表（名称对应，定义未逐条核原文）
-ev_ebitda,4 估值与基本面,False,数据商定义,Choice EVTOEBITDA（概念近 JKP ebitda_mev 的倒数）,代码docstring
+ev_ebitda,4 估值与基本面,False,数据商定义,聚源 EVToEBITDA（2026-12-11 起；EBITDA 为最近年报；概念近 JKP ebitda_mev 的倒数）,代码docstring
 niq_at,4 估值与基本面,True,文献,JKP niq_at,JKP对照表（名称对应，定义未逐条核原文）
-pe1,4 估值与基本面,False,数据商定义,Choice PE（最近年报静态）,代码docstring
+pe1,4 估值与基本面,False,数据商定义,聚源 PELYR（最近年报静态，2026-12 起；原 Choice PE）,代码docstring
 ep,4 估值与基本面,False,文献,JKP ni_me,代码[gkx]+JKP对照表
 cfp,4 估值与基本面,True,文献,经营现金流/市值（JKP ocf_me，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 rmax1_21,1 价格趋势,False,文献,"Bali, Cakici & Whitelaw (2011)；JKP rmax1_21d",代码[gkx]+JKP对照表
 dsale_dinv,4 估值与基本面,True,文献,JKP dsale_dinv,JKP对照表（名称对应，定义未逐条核原文）
-ev2_neutral,4 估值与基本面,False,框架自定义,log(EV 剔除货币资金) + 流通市值中性化,代码docstring
+ev2_neutral,4 估值与基本面,False,框架自定义,log(EV 剔除货币资金；聚源 EnterpriseValueN，2026-12-11 起) + 流通市值中性化,代码docstring
 at_gr1,4 估值与基本面,True,文献,JKP at_gr1,JKP对照表（名称对应，定义未逐条核原文）
 overnight_ret,1 价格趋势,False,框架自定义,"隔夜收益月均（相关文献如 Lou, Polk & Skouras 2019）",未记录，本次凭记忆补，待核
 tax_gr1a,4 估值与基本面,True,文献,JKP tax_gr1a,JKP对照表（名称对应，定义未逐条核原文）
@@ -102,11 +102,11 @@ inv_gr1a,4 估值与基本面,True,文献,JKP inv_gr1a,JKP对照表（名称对�
 ca_cl,4 估值与基本面,True,文献,JKP ca_cl,JKP对照表（名称对应，定义未逐条核原文）
 rec_gr1a,4 估值与基本面,True,框架自定义,应收增长,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 lev,4 估值与基本面,True,框架自定义,资产负债率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
-bm,4 估值与基本面,False,文献,Fama & French (1993)；JKP be_me,代码docstring+JKP对照表
+bm,4 估值与基本面,False,文献,Fama & French (1993)；JKP be_me（数据为聚源 PB，账面值为最近一期报告净资产，2026-12 起）,代码docstring+JKP对照表
 capx_at,4 估值与基本面,True,框架自定义,资本支出/总资产,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 amihud_zero_adj_neutral,2 流动性,False,文献改造,amihud_zero_adj + 流通市值中性化,未记录，本次凭记忆补，待核
 ps_ttm,4 估值与基本面,False,文献改造,JKP sale_me 的倒数形式（Choice PSTTM）,未记录，本次凭记忆补，待核
-pb,4 估值与基本面,False,文献改造,be_me 的倒数形式（Choice PB）,未记录，本次凭记忆补，待核
+pb,4 估值与基本面,False,文献改造,be_me 的倒数形式（聚源 PB，MRQ 净资产，2026-12 起；原 Choice PB）,未记录，本次凭记忆补，待核
 noa_at,4 估值与基本面,True,文献,JKP noa_at,JKP对照表（名称对应，定义未逐条核原文）
 debtlt_gr1a,4 估值与基本面,True,文献,JKP debtlt_gr1a,JKP对照表（名称对应，定义未逐条核原文）
 ep_fwd_hist,4 估值与基本面,False,数据商定义,聚源 ForwardPEHR（动态 PE，历史季节占比外推）取倒数,代码docstring；Database 登记表 §四

@@ -490,6 +490,10 @@ def calc_pb_chg_12(start=None, end=None) -> pd.DataFrame:
 
     水平（pb）与变化（pb_chg）是两个维度：便宜的股票不一定在变便宜。
     这是对**已有原始字段**的时序变换，不涉及反推。
+
+    数据：pb → 聚源 `PB`（2026-12 起，S1-R01 方案 Z）。分母是**最近一期报告**归母净资产（MRQ），
+    所以 12 个月变化里含季度净资产更新，不只是年报间变化；市值 = 总股本（含 H/B）× A 股价。
+    两端都要求 PB > 0（2026-12 起；原来只要求 12 个月前 > 0，当期为负时变化率 < −1）。
     """
     pb = load_data(["pb"], start=start, end=end).get("pb")
     if pb is None:
@@ -497,5 +501,6 @@ def calc_pb_chg_12(start=None, end=None) -> pd.DataFrame:
         return pd.DataFrame()
     mask = build_investable_mask(start=start, end=end, freq="D")
     pb_m = to_monthly(apply_universe(pb, mask), method="last")
-    prev = pb_m.shift(12)
-    return preprocess(pb_m / prev.where(prev > 0) - 1)
+    pb_m = pb_m.where(pb_m > 0)                      # 当期 PB ≤ 0 置 NaN
+    prev = pb_m.shift(12)                            # 12 个月前同样已置 NaN（> 0 才保留）
+    return preprocess(pb_m / prev - 1)

@@ -220,7 +220,7 @@ conda-forge 会自动带上；pip 的 wheel 在部分机器上会因找不到 `l
 | 项 | 现行 |
 |---|---|
 | 样本划分 | 扩展训练、验证定长前滚、每年重训；初始训练 **108 月**（2007–2015）/ 验证 **36 月** / 测试 12 月 × 8 窗 → **样本外 2019-01 ~ 2026-08**（91 月）。依据 Leippold, Wang & Zhou（2022, JFE） |
-| 特征 | A = 59 个量价 / 估值（`output/ml/base59_features.txt`）；B = 固定 110 个（`output/ml/b110_features_20261005.txt`，+ 会计块 48 等）。注意：`python -m src.ml.run` 不加 `--features` 时读缓存全部（现 116 个，`seasonality` 因缺失率被剔除后有效 115 个），与 B110 不同；截面 rank → [-1, 1] |
+| 特征 | A = 59 个量价 / 估值（`output/ml/base59_features.txt`；其中 `pe1` 自 2026-12 起为聚源 PELYR 静态 PE，`pb` / `bm` / `pb_chg_12` 为聚源 PB——分母为最近一期报告净资产、市值为总股本 × A 股价，S1-R01 方案 Z，`ev2_neutral` / `ev_ebitda` 自 2026-12-11 起为聚源 EnterpriseValueN / EVToEBITDA（公司总市值口径，#44）；此前 ML 数字含 Choice 估值前视、待重跑）；B = 固定 110 个（`output/ml/b110_features_20261005.txt`，+ 会计块 48 等）。注意：`python -m src.ml.run` 不加 `--features` 时读缓存全部（现 116 个，`seasonality` 因缺失率被剔除后有效 115 个），与 B110 不同；截面 rank → [-1, 1] |
 | 特征历史门槛 | 训练样本中有效月 < 24 的特征本窗置 0（`min_feature_months`；`rd_*` 自 2018-10 才有值，前 2 窗被屏蔽） |
 | 股票池 | 组建日规则 a–f（g 关，默认）；g 开对照用 `scripts/run_g_variant.py` |
 | 组合 | 10 分组多空；**等权与 A 股市值加权并报**（权重 = t 月末 `a_market_value`，与规则 g 同一函数） |

@@ -37,6 +37,7 @@ from pathlib import Path
 # 确保项目根目录在 Python 路径中
 sys.path.insert(0, str(Path(__file__).parent))
 
+from src.config.factor_sources import factor_source_files, missing_source_files
 from src.config.settings import (
     HIST_START,
     FACTOR_OUTPUT_DIR,
@@ -144,7 +145,7 @@ FACTOR_DIRECTIONS = {
     "pb":                        -1,   # PB 越低 = 价值股，预期收益正向（低PB好）
     "bm":                        +1,   # B/M 越高 = 价值股，正向因子
     "pe_ttm":                    -1,   # PE 越低 = 价值股（低PE好）
-    "pe1":                       -1,   # ⚠️ 现为 Choice PE（静态口径），非原动态 PE
+    "pe1":                       -1,   # ⚠️ 键名遗留：现为聚源 PELYR 静态 PE（2026-12 起，S1-R01 方案 Z）
     "dividend_yield":            +1,   # 股息率越高越好（2026-10-10 起财汇滚动 12 个月）
     # 2026-10-10 聚源估值新口径（先按经济逻辑设，跑完回填）
     "ep_fwd_hist":               +1,   # 收益率形式，越高越便宜
@@ -203,14 +204,15 @@ COMBINE_FACTORS = {
     # ── 基本面（3个）────────────────────────────────────────────────────────
     # 因子选择依据：
     #   · bm vs pb → bm 正向，符合 Fama-French HML 逻辑，选 bm
-    #   · pe1 vs pe_ttm → pe1 更及时（最新季报年化），ICIR -0.298 > pe_ttm -0.241
+    #   · pe1 vs pe_ttm → 当时 pe1 为 Datayes 单季年化动态 PE，ICIR -0.298 > pe_ttm -0.241
+    #     （pe1 现为聚源 PELYR 静态 PE，2026-12 起；选择依据待阶段 8 重跑后复核）
     #   · size vs size2 → size（总市值）ICIR -0.355 > size2 -0.263
     #   · size ↔ amihud 截面相关 ρ=-0.770，信息有重叠，但经济含义不同，保留两者（方案A）
     #   · dividend_yield LS Sharpe 异常（1.91 vs ICIR 0.181），混入规模效应，暂不纳入
     "fundamental": [
         "size",           # ICIR -0.355 ★★★ 小市值溢价（总市值）
         "bm",             # ICIR +0.334 ★★  账面市值比（价值因子，Fama-French HML）
-        "pe1",            # ICIR -0.298 ★★  动态市盈率（最新季报年化）
+        "pe1",            # ICIR -0.298 ★★  市盈率（键名遗留；现为聚源 PELYR 静态 PE）
     ],
 }
 
@@ -232,10 +234,10 @@ FACTOR_FLAGS = {
     "volatility_30":             True,    # 短期波动率（30日）
 
     # ── 基本面因子（活跃，可直接计算）──────────────────────────────────────
-    "pb":                        True,   # 市净率（无中性化）
-    "bm":                        True,   # 账面市值比 log(1/PB)（无中性化，正向因子）
+    "pb":                        True,   # 市净率（聚源 PB，MRQ 净资产；PB ≤ 0 置空；无中性化）
+    "bm":                        True,   # 账面市值比 log(1/PB)（聚源 PB；无中性化，正向因子）
     "pe_ttm":                    True,   # 市盈率 TTM（无中性化）
-    "pe1":                       True,   # 市盈率（⚠️ 现为 Choice PE 静态口径）
+    "pe1":                       True,   # 市盈率（⚠️ 键名遗留；现为聚源 PELYR 静态口径）
     "dividend_yield":            True,   # 股息率 TTM（无中性化；2026-10-10 起财汇 LYDY 滚动 12 个月）
     # ── ★ 2026-10-10 聚源估值新口径（数据商定义，见 docs/【方案】聚源估值新口径候选因子.md）──
     "ep_fwd_hist":               True,   # 动态 EP（历史季节占比外推）
@@ -244,10 +246,10 @@ FACTOR_FLAGS = {
     "pe_rev_cagr3y":             True,   # PE TTM ÷ 营收三年复合增速
     "dy_cal_lyr":                True,   # 股息率：上一日历年按除息日
     "ps_ttm":                    True,   # 市销率 TTM（无中性化）
-    "ev_ebitda":                 True,   # 企业倍数 EV2/EBITDA（无中性化）
+    "ev_ebitda":                 True,   # 企业倍数 EV/EBITDA（聚源 EVToEBITDA，EBITDA 为最近年报；无中性化；#44）
     "est_pe_ftm":                True,   # 预测 PE 未来12月（无中性化）⚠️ 覆盖约 51%
     "est_peg":                   True,   # 预测 PEG（无中性化）⚠️ 覆盖约 51%
-    "ev2_neutral":               True,   # log(EV2)，流通市值中性化
+    "ev2_neutral":               True,   # log(EV)（聚源 EnterpriseValueN，公司总市值口径；#44），流通市值中性化
     "size":                      True,   # log(总市值)（无中性化）
     "size2":                     True,   # log(流通市值)（无中性化）
     "net_profit_yoy":            False,   # 净利润同比增速（流通市值+行业双重中性化）
@@ -572,12 +574,16 @@ def _database_mtime(market: str) -> float:
     return max((f.stat().st_mtime for f in src_dir.glob("*.csv")), default=0.0)
 
 
-def _cache_stale_reason(cache_path: Path, end, market: str) -> str | None:
+def _cache_stale_reason(cache_path: Path, end, market: str,
+                        factor_name: str | None = None) -> str | None:
     """
     缓存新鲜度校验。返回 None = 可用；返回字符串 = 失效原因（用于打印）。
 
     判据 1  Database 数据比缓存新
             → update.py 跑过、或数据源整体重建过，缓存基于旧数据，必须重算。
+    判据 1b 该因子在 config/factor_sources.py 登记的源文件（如 vendor/ 下的聚源文件）比缓存新
+            → 只看 data/stock/A/ 会漏掉 vendor 等目录的更新（S0-06；FP-R01，2026-12）。
+            未登记的因子不做此项，行为与原来相同。
     判据 2  缓存末行没覆盖到本次 BACKTEST_END 所在月末
             → 跨月了，缓存短一期。
 
@@ -585,10 +591,19 @@ def _cache_stale_reason(cache_path: Path, end, market: str) -> str | None:
     不会因为缓存文件损坏让整轮回测挂掉。
     """
     try:
-        if cache_path.stat().st_mtime < _database_mtime(market):
+        cache_mtime = cache_path.stat().st_mtime
+        if cache_mtime < _database_mtime(market):
             return "Database 数据已更新"
     except OSError:
         return "缓存文件不可读"
+
+    if factor_name and market == "A":
+        for src in factor_source_files(factor_name):
+            try:
+                if cache_mtime < src.stat().st_mtime:
+                    return f"源文件 {src.name} 已更新"
+            except OSError:
+                return f"源文件 {src.name} 不存在"
 
     # 只读第一列（日期索引），避免为了看一个日期把 15MB 宽表整个载入
     try:
@@ -629,7 +644,7 @@ def _load_factor_cached(
     market = "HK" if cache_prefix == "hk_" else "A"
 
     if not force_recalc and cache_path.exists():
-        stale = _cache_stale_reason(cache_path, end, market)
+        stale = _cache_stale_reason(cache_path, end, market, factor_name=factor_name)
         if stale is None:
             print(f"  ✓ 读取缓存：{cache_path.name}")
             df = pd.read_csv(cache_path, index_col=0)
@@ -924,6 +939,16 @@ def main():
     freq         = BACKTEST_CONFIG["freq"]
     save_out     = BACKTEST_CONFIG["save_output"]
     force_recalc = BACKTEST_CONFIG.get("force_recalc", False)
+
+    # 因子源文件依赖登记自检（FP-R01 / S1Z-R02）：登记了但不存在的源文件明确告警。
+    # 缺文件的因子在 _cache_stale_reason 里会判「源文件不存在」并重算，重算时读数据才会真正报错。
+    if RUN_A:
+        _missing = missing_source_files()
+        if _missing:
+            for _f, _paths in sorted(_missing.items()):
+                warnings.warn(f"[factor_sources] 因子 {_f} 的登记源文件不存在：{[str(x) for x in _paths]}")
+        else:
+            print("  ✓ 因子源文件依赖登记自检通过（登记文件均存在）")
 
     # 构建待运行市场列表（保持固定顺序：A 股 → 港股）
     markets_to_run = []
