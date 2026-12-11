@@ -406,6 +406,15 @@ BACKTEST_CONFIG = {
                                    #    十分组是 GKX/JKP 的学术惯例，与 src/ml 对比时用。
     "freq":         12,            # 数据频率（月度=12，季度=4）
     "save_output":  True,          # 是否保存回测结果到 FACTOR_OUTPUT_DIR
+    # ── #45 并列报告口径（开源对照 #3，JKP；默认关，主口径与现有输出不变）────────────
+    # 打开后在现有输出旁多写 `<名>_bpnm_*` / `<名>_vwcap_*`（单因子与合成），原文件不动。
+    #   report_bp_non_micro：断点只用非最小 30% 股票（规则 g 同一判据，= g 开池）定，组建池全体入组。
+    #                        只在 g 关时有意义（g 开时断点池 = 组建池，自动跳过）。
+    #   report_vw_cap      ：市值加权时把每只股票的市值金额截到 g 开池 A 股市值第 vw_cap_pct 分位再归一化。
+    # 注：JKP 原参数是 NYSE 第 20 百分位（微盘）/ 第 80 百分位（上限）；30% 与 g 开池 80 分位是 A 股类比（hub 12-11）。
+    "report_bp_non_micro": False,
+    "report_vw_cap":       False,
+    "vw_cap_pct":          0.80,
     "force_recalc": False,         # True = 无条件重算所有因子，忽略新鲜度校验
                                    # False = 走新鲜度校验（推荐，见文件头「因子缓存」）
                                    #   数据更新 / 跨月 会被自动识别并重算，
@@ -674,6 +683,46 @@ def _load_factor_cached(
     return factor
 
 
+def _prepare_parallel_specs(market, start, end, cap_w) -> tuple:
+    """
+    #45 并列报告口径的输入（默认两个开关都关 → 返回 (None, None)，不做任何计算）。
+      bp_nm  ：非微盘断点掩码（组建池 ∩ 非最小 30% = g 开池）；g 开时与组建池相同 → 不出 bpnm。
+      cap_lvl：VW-cap 每月市值金额上限 = g 开池 A 股市值第 vw_cap_pct 分位。
+    只支持 A 股（港股无 A 股市值口径）。
+    """
+    want_bp = BACKTEST_CONFIG.get("report_bp_non_micro", False)
+    want_cap = BACKTEST_CONFIG.get("report_vw_cap", False)
+    if market != "A" or not (want_bp or want_cap):
+        return None, None
+    from src.backtest.engine import formation_non_micro, vw_cap_level
+    from src.config.settings import FORMATION_CONFIG
+    non_micro = formation_non_micro(start, end)
+    bp_nm = None
+    if want_bp:
+        if FORMATION_CONFIG.get("exclude_bottom_size"):
+            print("  [#45] 规则 g 已开：断点池 = 组建池，非微盘断点口径与默认相同，跳过 _bpnm 输出")
+        else:
+            bp_nm = non_micro
+            print(f"  [#45] 非微盘断点：断点股票月均 {non_micro.sum(axis=1).mean():.0f} 只（g 开池）")
+    cap_lvl = None
+    if want_cap and cap_w is not None:
+        cap_lvl = vw_cap_level(cap_w, non_micro, pct=BACKTEST_CONFIG.get("vw_cap_pct", 0.80))
+        print(f"  [#45] VW-cap：市值金额上限 = g 开池第 {BACKTEST_CONFIG.get('vw_cap_pct', 0.80):.0%} 分位"
+              f"（最近一月 {cap_lvl.dropna().iloc[-1] / 1e8:.1f} 亿元）")
+    return bp_nm, cap_lvl
+
+
+def _save_parallel_specs(name, factor, fwd_ret, n_groups, ic_series, cap_w, bp_nm, cap_lvl,
+                         stats_dir, freq) -> None:
+    """#45：在现有输出旁写 `<name>_bpnm_*`（等权）与 `<name>_vwcap_*`（市值加权、截断）。开关关时什么都不做。"""
+    if bp_nm is not None:
+        save_report(f"{name}_bpnm", group_return(factor, fwd_ret, n_groups=n_groups, bp_mask=bp_nm),
+                    ic_series, stats_dir, freq=freq)
+    if cap_lvl is not None and cap_w is not None:
+        save_report(f"{name}_vwcap", group_return(factor, fwd_ret, n_groups=n_groups, weights=cap_w,
+                                                  weight_cap=cap_lvl), ic_series, stats_dir, freq=freq)
+
+
 def _load_alpha_factors(end) -> tuple:
     """
     #50 α 回归用的因子收益（收益月索引）：CAPM 主口径 = ff3_monthly 的 MKT（全市场 VW 超额收益），
@@ -756,6 +805,12 @@ def _run_single_market(
         print(f"  ✓ 月度收益率矩阵：{monthly_ret.shape}")
         # 组合市值加权的权重（t 月末 A 股市值，与规则 g 同口径；#40）。等权仍为主文件，市值加权另存 `_vw`
         cap_w = formation_weights(start=start, end=end, market=market)
+        # #45 并列报告口径（默认关）：断点掩码与 VW-cap 金额上限，只用 t 月末信息
+        try:
+            bp_nm, cap_lvl = _prepare_parallel_specs(market, start, end, cap_w)
+        except Exception as e:                                   # 并列口径失败不影响主口径
+            warnings.warn(f"[#45] 并列报告口径准备失败，跳过：{e}")
+            bp_nm, cap_lvl = None, None
     except Exception as e:
         print(f"  ✗ 月度收益率计算失败：{e}")
         return {}
@@ -838,6 +893,9 @@ def _run_single_market(
                         if gi == 0 and cap_w is not None:      # 市值加权口径（#40），同一分组成员
                             save_report(f"{out_name}_vw", results[factor_name]["group_ret_vw"],
                                         ic_series, stats_dir, freq=freq)
+                        if gi == 0:                            # #45 并列口径（默认关）
+                            _save_parallel_specs(out_name, factor, fwd_ret, ng, ic_series, cap_w,
+                                                 bp_nm, cap_lvl, stats_dir, freq)
                     factor_direction = directions.get(factor_name, 1)
                     with _stage("plot_nav_curve"):
                         plot_nav_curve(out_name, grp_ret, img_dir, freq=freq,
@@ -936,6 +994,8 @@ def _run_single_market(
             if cap_w is not None:
                 save_report(f"{eq_name}_vw", group_return(composite_eq, fwd_ret, n_groups=_as_list(n_groups)[0],
                                                           weights=cap_w), ic_eq, stats_dir, freq=freq)
+            _save_parallel_specs(eq_name, composite_eq, fwd_ret, _as_list(n_groups)[0], ic_eq, cap_w,
+                                 bp_nm, cap_lvl, stats_dir, freq)
             plot_nav_curve(eq_name, grp_ret_eq, img_dir, freq=freq, dual_panel=True)
 
     # 4.5 ICIR 权重合成
@@ -964,6 +1024,8 @@ def _run_single_market(
             if cap_w is not None:
                 save_report(f"{ir_name}_vw", group_return(composite_ir, fwd_ret, n_groups=_as_list(n_groups)[0],
                                                           weights=cap_w), ic_ir, stats_dir, freq=freq)
+            _save_parallel_specs(ir_name, composite_ir, fwd_ret, _as_list(n_groups)[0], ic_ir, cap_w,
+                                 bp_nm, cap_lvl, stats_dir, freq)
             plot_nav_curve(ir_name, grp_ret_ir, img_dir, freq=freq, dual_panel=True)
 
     print(f"\n{'=' * 60}")

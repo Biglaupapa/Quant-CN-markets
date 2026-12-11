@@ -106,11 +106,39 @@ def calc_monthly_returns(
     return ret.where(formed)
 
 
+def formation_non_micro(
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+    formation_config: Optional[dict] = None,
+) -> pd.DataFrame:
+    """
+    #45 非微盘断点 / VW-cap 用的股票集合：组建日股票池 ∩ 非「最小 bottom_size_pct」（规则 g 的同一判据，
+    `universe.bottom_size_mask`）。g 关时即 g 开池；g 开时即组建池本身。只用 t 月末信息。
+    """
+    from src.config.settings import FORMATION_CONFIG
+    from src.data.universe import bottom_size_mask
+    cfg = {**FORMATION_CONFIG, **(formation_config or {})}
+    pool = formation_pool(start, end, "A", formation_config)
+    small = bottom_size_mask(pool.index, pool.columns, start, end, cfg.get("sample"), cfg["bottom_size_pct"])
+    return pool & ~small
+
+
+def vw_cap_level(cap: pd.DataFrame, mask: pd.DataFrame, pct: float = 0.80) -> pd.Series:
+    """
+    #45 VW-cap 的每月**市值金额**上限：`mask` 内（g 开池）股票 t 月末 A 股市值的第 pct 分位（元）。
+    JKP「capped value weight」用 NYSE 第 80 百分位；本框架以 g 开池 80 分位作 A 股类比（hub 12-11 定）。
+    """
+    c = cap.reindex(index=mask.index, columns=mask.columns).where(mask & (cap > 0))
+    return c.quantile(pct, axis=1)
+
+
 def group_return(
     factor: pd.DataFrame,
     monthly_ret: pd.DataFrame,
     n_groups: int = 5,
     weights: Optional[pd.DataFrame] = None,
+    bp_mask: Optional[pd.DataFrame] = None,
+    weight_cap: Optional[pd.Series] = None,
 ) -> pd.DataFrame:
     """
     分组回测：按因子得分分成 n_groups 组，计算每组等权月度收益率。
@@ -127,6 +155,12 @@ def group_return(
         组内加权的权重（t 月末 A 股市值，`formation_weights`）。None = 等权。
         分组成员与等权**完全相同**（同一分位点），只改组内收益的加权方式；
         权重缺失或 ≤ 0 的股票只在市值加权的组内均值中不计入。（#40）
+    bp_mask : pd.DataFrame, optional
+        #45 非微盘断点：分位点只用掩码内股票（`formation_non_micro`）计算，组建池全体股票按同一分位点入组。
+        None = 默认（全体定断点），行为不变。
+    weight_cap : pd.Series, optional
+        #45 VW-cap：按月的**市值金额**上限（`vw_cap_level`，元）。组内权重 = min(ME_i, 上限_t)，截断的是
+        金额，之后组内归一化。只在传了 `weights` 时生效；某月上限缺失则该月不截断。None = 不截断。
 
     Returns
     -------
@@ -149,9 +183,18 @@ def group_return(
     # 有因子值无收益，size 的 G1 有 196/237 个月整组为空（2026-10-04 发现）。
     factor_aligned = factor_aligned.where(ret_aligned.notna())
 
-    groups = group_by_score(factor_aligned, n_groups=n_groups)
+    if bp_mask is None:
+        groups = group_by_score(factor_aligned, n_groups=n_groups)
+    else:
+        groups = group_by_score(factor_aligned, n_groups=n_groups,
+                                bp_mask=bp_mask.reindex(index=common_idx, columns=common_cols).fillna(False))
     w_aligned = (weights.reindex(index=common_idx, columns=common_cols)
                  if weights is not None else None)
+    if w_aligned is not None and weight_cap is not None:
+        lvl = weight_cap.reindex(common_idx).to_numpy(dtype=np.float64)[:, None]
+        wv = w_aligned.to_numpy(dtype=np.float64)
+        w_aligned = pd.DataFrame(np.where(np.isfinite(lvl), np.minimum(wv, lvl), wv),
+                                 index=w_aligned.index, columns=w_aligned.columns)
 
     records = []
     for date in common_idx:

@@ -52,6 +52,20 @@ def formation_market_cap(start: Optional[str] = None, end: Optional[str] = None)
     return _month_end_rows(cap)
 
 
+def bottom_size_mask(index: pd.DatetimeIndex, cols: pd.Index, start: Optional[str], end: Optional[str],
+                     sample: Optional[str], pct: float) -> pd.DataFrame:
+    """
+    规则 g 的判据：t 月末 A 股市值（formation_market_cap）在所选样本内当月有市值的全部股票中排秩，
+    pct ≤ `pct` 为「最小」（True）。build_formation_mask 的规则 g 与 #45 非微盘断点 / VW-cap
+    （engine.formation_non_micro）共用本函数，保证两处判据一致。只用 t 月末信息。
+    """
+    cap = formation_market_cap(start, end).reindex(index=index, columns=cols)   # 与组合市值加权同口径
+    if sample:
+        keep = _in_sample(cols, sample).values
+        cap = cap.loc[:, keep]                           # 排序范围限定在样本内
+    return (cap.rank(axis=1, pct=True) <= pct).reindex(columns=cols, fill_value=False)
+
+
 def _in_sample(codes: pd.Index, sample: str) -> pd.Series:
     """a：样本范围。lsy = 60/00/30；lsy_star = + 688/689；all = 全部（含北交所）。"""
     is_bj = codes.str.endswith(".BJ")
@@ -141,11 +155,7 @@ def build_formation_mask(
         mask &= _in_sample(cols, cfg["sample"]).values[None, :]
     # g：A 股市值（财汇 TOTMKTCAP，含限售股）最小 X% 剔除（排序范围：所选样本内当月有市值的全部股票）
     if cfg.get("exclude_bottom_size"):
-        cap = formation_market_cap(load_start, end).reindex(index=mask.index, columns=cols)   # 与组合市值加权同口径
-        if cfg.get("sample"):
-            keep = _in_sample(cols, cfg["sample"]).values
-            cap = cap.loc[:, keep]                       # 排序范围限定在样本内
-        small = (cap.rank(axis=1, pct=True) <= cfg["bottom_size_pct"]).reindex(columns=cols, fill_value=False)
+        small = bottom_size_mask(mask.index, cols, load_start, end, cfg.get("sample"), cfg["bottom_size_pct"])
         mask &= ~small
 
     mask = mask.fillna(False).astype(bool)

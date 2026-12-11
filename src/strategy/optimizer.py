@@ -17,6 +17,7 @@ from typing import Optional
 def group_by_score(
     score: pd.DataFrame,
     n_groups: int = 5,
+    bp_mask: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """
     按因子得分横截面分组（每个时间截面独立分组）。
@@ -27,6 +28,10 @@ def group_by_score(
         综合因子得分，index=日期，columns=股票代码
     n_groups : int
         分组数，默认 5（五分位），可选 10（十分位）
+    bp_mask : pd.DataFrame, optional
+        断点股票掩码（月 × 股票，True = 参与定分位点）。None = 全部有分数的股票定断点（默认，行为不变）。
+        给定时（#45 非微盘断点，JKP `non_mc`）：分位点只用 `row[bp]` 计算，**全部有分数的股票**按同一组
+        分位点归组，落在两端以外的自然归 G1 / Gn；「每组至少 5 只」门槛改为对断点股票计数。
 
     Returns
     -------
@@ -38,11 +43,16 @@ def group_by_score(
 
     for date in score.index:
         row = score.loc[date].dropna()
-        if len(row) < n_groups * 5:  # 每组至少 5 只股票
+        if bp_mask is None:
+            base = row
+        else:
+            bp = (bp_mask.loc[date] if date in bp_mask.index else pd.Series(False, index=row.index))
+            base = row[bp.reindex(row.index).fillna(False).astype(bool).to_numpy()]
+        if len(base) < n_groups * 5:  # 每组至少 5 只股票（有断点掩码时按断点股票计）
             continue
         # 成员划分与 pd.qcut 完全一致：同一分位实现（Series.quantile，线性插值）、右闭区间
         # （x ≤ 第 i 个分位点 → 第 i 组），取值相同的股票必落同一组。
-        edges = row.quantile(probs).to_numpy()
+        edges = base.quantile(probs).to_numpy()
         labels = np.searchsorted(edges[1:-1], row.to_numpy(), side="left") + 1
         # 标签锚定两端（待办 #36，2026-10-05）：取值大量并列时分位点重合、部分组为空，
         # 原 qcut(duplicates="drop", labels=False) 会把剩下的组**从 0 重新编号**，
