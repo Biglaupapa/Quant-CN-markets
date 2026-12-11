@@ -27,6 +27,7 @@
 # =============================================================================
 
 import contextlib
+import json
 import sys
 import time
 import warnings
@@ -44,10 +45,12 @@ from src.config.settings import (
     FACTOR_OUTPUT_DIR,
     DATABASE_DIR,
     HK_DATABASE_DIR,
+    DB_START,
 )
 from src.strategy.combine_factors import (
     align_factor_directions,
     restrict_to_pool,
+    rolling_ic_directions,
     calc_rolling_icir_weights,
     combine_factors,
     lowdin_orthogonalize,
@@ -170,7 +173,19 @@ MULTI_FACTOR_CONFIG = {
     "icir_window":       12,     # 滚动 ICIR 权重的窗口（月）
     "run_equal_weight":  True,   # 是否运行等权版本
     "run_icir_weight":   True,   # 是否运行 ICIR 权重版本
+    # ── #51 主合成方向（hub 12-11 裁定；方案 docs/【方案】框架优化 2026-12.md 第六节）──────────────
+    #   "rolling_ic"（主口径）：t 月方向 = sign(过去 IC 的扩展窗口均值)，只用 IC_{≤t−1}，至少 direction_min_months 个。
+    #   "static"：FACTOR_DIRECTIONS 静态表（含全样本回填的方向，只作敏感性）。
+    # 敏感性另写 stats/sensitivity_direction/{static,min24,min36}/（同名文件），主口径文件不变。
+    "direction_mode":            "rolling_ic",
+    "direction_min_months":      18,          # 2005 预热下组建池 2005-07 起非空，到 2007-01 恰 18 个 IC
+    "direction_min_months_sens": [24, 36],
+    "direction_sens_static":     True,
 }
+
+# S0-15 预热（hub 12-11 裁定）：A 股因子、组建池、月度收益、IC 从 DB_START（2005-01-04）起算，
+# 回测与评估输出仍从 BACKTEST_START 起。因子缓存整段保存（含预热），见 _cache_stale_reason 的预热门禁。
+WARMUP_START = DB_START
 
 # =============================================================================
 # 多因子合成因子池
@@ -584,8 +599,13 @@ def _database_mtime(market: str) -> float:
     return max((f.stat().st_mtime for f in src_dir.glob("*.csv")), default=0.0)
 
 
+def _cache_meta_path(cache_path: Path) -> Path:
+    return cache_path.with_suffix(".meta.json")
+
+
 def _cache_stale_reason(cache_path: Path, end, market: str,
-                        factor_name: str | None = None) -> str | None:
+                        factor_name: str | None = None,
+                        required_start: str | None = None) -> str | None:
     """
     缓存新鲜度校验。返回 None = 可用；返回字符串 = 失效原因（用于打印）。
 
@@ -596,6 +616,9 @@ def _cache_stale_reason(cache_path: Path, end, market: str,
             未登记的因子不做此项，行为与原来相同。
     判据 2  缓存末行没覆盖到本次 BACKTEST_END 所在月末
             → 跨月了，缓存短一期。
+    判据 3  预热门禁（#51 / S0-15，hub 12-11 裁定）：缓存的**计算起点**必须 ≤ required_start（A 股 = DB_START）。
+            计算起点记在旁边的 `<因子>.meta.json`（写缓存时记录）；没有该文件（旧缓存，从 2007 算）一律失效。
+            不直接比缓存首行：长窗口因子（如 ret_36_13）即使从 2005 算，首行也晚于 2005，按首行判会永远重算。
 
     任一不满足即失效。校验失败一律返回原因而非抛错——最坏情况是多算一次，
     不会因为缓存文件损坏让整轮回测挂掉。
@@ -628,6 +651,15 @@ def _cache_stale_reason(cache_path: Path, end, market: str,
     if last < need:
         return f"缓存末行 {last.date()} 未覆盖回测截止 {need.date()}"
 
+    if required_start is not None:
+        try:
+            meta = json.loads(_cache_meta_path(cache_path).read_text())
+            got = pd.Timestamp(meta["start"])
+        except Exception:
+            return f"缓存首行未覆盖预热起点（无计算起点记录，要求 ≤ {required_start}）"
+        if got > pd.Timestamp(required_start):
+            return f"缓存首行未覆盖预热起点（计算起点 {got.date()} > 要求 {required_start}）"
+
     return None
 
 
@@ -638,6 +670,7 @@ def _load_factor_cached(
     end,
     force_recalc: bool,
     cache_prefix: str = "",
+    required_start: str | None = None,
 ) -> pd.DataFrame | None:
     """
     因子加载（带缓存）。
@@ -654,7 +687,8 @@ def _load_factor_cached(
     market = "HK" if cache_prefix == "hk_" else "A"
 
     if not force_recalc and cache_path.exists():
-        stale = _cache_stale_reason(cache_path, end, market, factor_name=factor_name)
+        stale = _cache_stale_reason(cache_path, end, market, factor_name=factor_name,
+                                    required_start=required_start)
         if stale is None:
             print(f"  ✓ 读取缓存：{cache_path.name}")
             df = pd.read_csv(cache_path, index_col=0)
@@ -673,6 +707,9 @@ def _load_factor_cached(
     # 与首次计算长得一模一样——排查「缓存到底失效没有」时日志会误导人。
     existed = cache_path.exists()
     factor.to_csv(cache_path)
+    # 记录计算起点（预热门禁用；ML / benchmark 只读 *.csv，不受影响）
+    _cache_meta_path(cache_path).write_text(json.dumps(
+        {"start": str(start), "end": str(end), "written": pd.Timestamp.now().isoformat(timespec="seconds")}))
     if not existed:
         action = "计算完成，已缓存"
     elif force_recalc:
@@ -723,6 +760,68 @@ def _save_parallel_specs(name, factor, fwd_ret, n_groups, ic_series, cap_w, bp_n
                                                   weight_cap=cap_lvl), ic_series, stats_dir, freq=freq)
 
 
+def _run_composites(tag, aligned, monthly_ret, fwd_ret, start, ng, freq, save_out, out_dir, img_dir,
+                    cap_w, bp_nm, cap_lvl) -> dict:
+    """
+    等权 / 滚动 ICIR 合成（#51 重构自原步骤 4.4、4.5，逻辑不变）。合成在含预热的全部月份上计算
+    （ICIR 权重要前史），分组 / IC / 报告只用 start 起的月份。返回 {标签: (LS 序列, IC 序列)} 供推断表对照行。
+    """
+    out = {}
+    t0 = pd.Timestamp(start)
+    jobs = []
+    if MULTI_FACTOR_CONFIG.get("run_equal_weight", True):
+        jobs.append(("multi_factor_equal", "等权（Equal Weight）", None))
+    if MULTI_FACTOR_CONFIG.get("run_icir_weight", True):
+        jobs.append(("multi_factor_icir", "滚动 ICIR 权重", "icir"))
+    for name, label, kind in jobs:
+        print("\n" + "─" * 40)
+        print(f"  多因子合成：{label}")
+        if kind == "icir":
+            print(f"  滚动窗口：{MULTI_FACTOR_CONFIG['icir_window']} 个月")
+            w = calc_rolling_icir_weights(aligned, monthly_ret, window=MULTI_FACTOR_CONFIG["icir_window"])
+            latest_w = w.dropna(how="all").iloc[-1]
+            print("\n  最新一期各因子权重：")
+            for fname, wv in latest_w.sort_values(ascending=False).items():
+                print(f"    {fname}: {wv:.4f}")
+            composite = combine_factors(aligned, weights=w)
+        else:
+            composite = combine_factors(aligned, weights="equal")
+        comp_out = composite.loc[t0:]
+        grp = group_return(comp_out, fwd_ret, n_groups=ng)
+        ic = calc_ic(comp_out, fwd_ret, method="spearman")
+        print_factor_report(name, grp, ic, freq=freq)
+        out[f"[合成·{tag}] {name}"] = (grp["LS"], ic)
+        if save_out:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            save_report(name, grp, ic, out_dir, freq=freq)
+            if cap_w is not None:
+                save_report(f"{name}_vw", group_return(comp_out, fwd_ret, n_groups=ng, weights=cap_w),
+                            ic, out_dir, freq=freq)
+            _save_parallel_specs(name, comp_out, fwd_ret, ng, ic, cap_w, bp_nm, cap_lvl, out_dir, freq)
+            if img_dir is not None:
+                plot_nav_curve(name, grp, img_dir, freq=freq, dual_panel=True)
+    return out
+
+
+def _append_composite_inference(stats_dir, comp_rows) -> None:
+    """在 _inference_summary.csv 末尾加合成对照行（主口径与敏感性；不属于检验族，不参与 Holm / BH）。"""
+    path = stats_dir / "_inference_summary.csv"
+    if not comp_rows or not path.exists():
+        return
+    try:
+        from src.backtest.metrics import nw_mean_test
+        tab = pd.read_csv(path, index_col=0)
+        rows = {}
+        for key, (ls, ic) in comp_rows.items():
+            a, b = nw_mean_test(ls, 6), nw_mean_test(ic, 6)
+            rows[key] = {"in_results": True, "aligned": True, "n_months_ls": a["n"], "ls_mean": a["mean"],
+                         "ls_t_nw": a["t"], "ls_p": a["p"], "n_months_ic": b["n"], "ic_mean": b["mean"],
+                         "ic_t_nw": b["t"], "ic_p": b["p"], "errors": "合成对照行，不属于检验族"}
+        pd.concat([tab, pd.DataFrame.from_dict(rows, orient="index")]).to_csv(path)
+    except Exception as e:
+        warnings.warn(f"[inference] 合成对照行写入失败：{e}")
+
+
 def _load_alpha_factors(end) -> tuple:
     """
     #50 α 回归用的因子收益（收益月索引）：CAPM 主口径 = ff3_monthly 的 MKT（全市场 VW 超额收益），
@@ -744,13 +843,32 @@ def _load_alpha_factors(end) -> tuple:
     return mkt, ch3
 
 
+def _inference_directions(results, directions, market="A"):
+    """
+    推断表用的方向（#51 门禁 2）：direction_mode="rolling_ic" 时，方向表里有方向的因子用逐月方向
+    （rolling_ic_directions，只用 IC_{≤t−1}，含预热 IC），其余因子不对齐；"static" 时用静态表。
+    """
+    if market != "A" or MULTI_FACTOR_CONFIG.get("direction_mode", "static") != "rolling_ic":
+        return directions
+    ic = {f: r["ic_full"] for f, r in results.items() if f in directions and "ic_full" in r}
+    if not ic:
+        return directions
+    return rolling_ic_directions(ic, MULTI_FACTOR_CONFIG.get("direction_min_months", 18))
+
+
 def _write_inference_summary(results, family, directions, market, end, stats_dir) -> None:
-    """单因子显著性汇总（#46 / #50）→ stats_dir/_inference_summary.csv。任何异常只告警，不影响后续步骤。"""
+    """单因子显著性汇总（#46 / #50）→ stats_dir/_inference_summary.csv。任何异常只告警，不影响后续步骤。
+    主表用 _inference_directions（逐月方向时先构造 LS_aligned 再回归）；逐月方向下另存静态方向版
+    `_inference_summary_static_dir.csv` 留档（不作主结果）。"""
     try:
         mkt, ch3 = _load_alpha_factors(end) if market == "A" else (None, None)
-        tab = single_factor_inference(results, family, directions, mkt_ff=mkt, ch3=ch3, lags=6)
+        dirs = _inference_directions(results, directions, market)
+        tab = single_factor_inference(results, family, dirs, mkt_ff=mkt, ch3=ch3, lags=6)
         path = stats_dir / "_inference_summary.csv"
         tab.to_csv(path)
+        if isinstance(dirs, pd.DataFrame):
+            single_factor_inference(results, family, directions, mkt_ff=mkt, ch3=ch3, lags=6).to_csv(
+                stats_dir / "_inference_summary_static_dir.csv")
         m = tab.attrs["family_size"]
         n_holm = int((tab.get("ls_p_holm") < 0.05).sum()) if "ls_p_holm" in tab else 0
         n_bh = int((tab.get("ls_q_bh") < 0.05).sum()) if "ls_q_bh" in tab else 0
@@ -798,16 +916,21 @@ def _run_single_market(
     stats_dir.mkdir(parents=True, exist_ok=True)
     img_dir.mkdir(parents=True, exist_ok=True)
 
+    # S0-15 预热（A 股）：因子、组建池、收益、IC 从 WARMUP_START 起算；报告与评估输出裁到 start
+    warm = WARMUP_START if market == "A" else start
+    if warm != start:
+        print(f"  预热：因子 / 组建池 / 收益 / IC 从 {warm} 起算，输出从 {start} 起")
+
     # --- 步骤 1：计算月度收益率（全局复用）---
     print(f"\n[Step 1] 计算月度持仓收益率（{market_label}）...")
     try:
-        monthly_ret = calc_monthly_returns(start=start, end=end, market=market)
+        monthly_ret = calc_monthly_returns(start=warm, end=end, market=market)
         print(f"  ✓ 月度收益率矩阵：{monthly_ret.shape}")
         # 组合市值加权的权重（t 月末 A 股市值，与规则 g 同口径；#40）。等权仍为主文件，市值加权另存 `_vw`
-        cap_w = formation_weights(start=start, end=end, market=market)
+        cap_w = formation_weights(start=warm, end=end, market=market)
         # #45 并列报告口径（默认关）：断点掩码与 VW-cap 金额上限，只用 t 月末信息
         try:
-            bp_nm, cap_lvl = _prepare_parallel_specs(market, start, end, cap_w)
+            bp_nm, cap_lvl = _prepare_parallel_specs(market, warm, end, cap_w)
         except Exception as e:                                   # 并列口径失败不影响主口径
             warnings.warn(f"[#45] 并列报告口径准备失败，跳过：{e}")
             bp_nm, cap_lvl = None, None
@@ -839,13 +962,15 @@ def _run_single_market(
         # 因子加载（缓存优先）
         try:
             with _stage("因子加载/计算"):
-                factor = _load_factor_cached(
-                    factor_name, func, start, end, force_recalc,
+                factor_full = _load_factor_cached(
+                    factor_name, func, warm, end, force_recalc,
                     cache_prefix=cache_prefix,
+                    required_start=(warm if market == "A" else None),
                 )
-            if factor is None or factor.empty:
+            if factor_full is None or factor_full.empty:
                 print(f"  ✗ {factor_name} 返回空 DataFrame，跳过")
                 continue
+            factor = factor_full.loc[pd.Timestamp(start):]          # 报告 / 分组只用 start 起的月份
         except NotImplementedError as e:
             print(f"  ⚠ {factor_name} 尚未激活：{e}")
             continue
@@ -858,7 +983,8 @@ def _run_single_market(
         try:
             fwd_ret   = monthly_ret.shift(-1)
             with _stage("calc_ic"):
-                ic_series = calc_ic(factor, fwd_ret, method="spearman")
+                ic_full = calc_ic(factor_full, fwd_ret, method="spearman")   # 含预热：供逐月方向（#51）
+                ic_series = ic_full.loc[pd.Timestamp(start):]
 
             # n_groups 可以是 int 或 list。**首个分组数是主口径**：
             # 它的结果进 results（供多因子合成用）、输出文件不带后缀，
@@ -871,9 +997,10 @@ def _run_single_market(
 
                 if gi == 0:
                     results[factor_name] = {
-                        "factor":    factor,
-                        "group_ret": grp_ret,
-                        "ic_series": ic_series,
+                        "factor":    factor_full,      # 含预热（合成的池内标准化 / ICIR 权重要用前史）
+                        "group_ret": grp_ret,          # 输出期（start 起）
+                        "ic_series": ic_series,        # 输出期
+                        "ic_full":   ic_full,          # 含预热
                     }
                     # 市值加权组收益（#40）无条件计算并保存（#46 FP-R03：推断汇总不依赖 save_output）
                     if cap_w is not None:
@@ -967,72 +1094,89 @@ def _run_single_market(
     if fund_in:
         print(f"    基本面  （{len(fund_in)}）：{fund_in}")
 
-    # 4.2 限定组建日股票池 + 池内重新去极值 / 标准化（#34），再方向对齐
-    print("\n  池内标准化 + 方向对齐...")
-    pool = formation_pool(start=start, end=end, market=market)
-    aligned = align_factor_directions(restrict_to_pool(factors_for_combine, pool), active_directions)
-
-    # 4.3 可选：Lowdin 正交化
-    if MULTI_FACTOR_CONFIG.get("use_orthogonalize", False):
-        print("\n  Lowdin 正交化...")
-        aligned = lowdin_orthogonalize(aligned)
-
+    # 4.2 限定组建日股票池（含预热月份）+ 池内重新去极值 / 标准化（#34）
+    print("\n  池内标准化...")
+    pool = formation_pool(start=warm, end=end, market=market)
+    pooled = restrict_to_pool(factors_for_combine, pool)
     fwd_ret = monthly_ret.shift(-1)
+    ic_pool = {n: results[n].get("ic_full", results[n]["ic_series"]) for n in pooled}
 
-    # 4.4 等权合成
-    if MULTI_FACTOR_CONFIG.get("run_equal_weight", True):
-        print("\n" + "─" * 40)
-        print("  多因子合成：等权（Equal Weight）")
-        composite_eq = combine_factors(aligned, weights="equal")
-        grp_ret_eq   = group_return(composite_eq, fwd_ret, n_groups=_as_list(n_groups)[0])
-        ic_eq        = calc_ic(composite_eq, fwd_ret, method="spearman")
+    # 4.3 方向（#51）：主口径逐月方向 = sign(过去 IC 扩展均值)，只用 IC_{≤t−1}
+    # 港股无预热（IC 从 start 起），逐月方向会让合成起点后移，仍用静态表
+    mode = MULTI_FACTOR_CONFIG.get("direction_mode", "static") if market == "A" else "static"
+    min_m = MULTI_FACTOR_CONFIG.get("direction_min_months", 18)
+    if mode == "rolling_ic":
+        # 门禁 1：合成池每个因子在输出起点前（start 前一个月末及以前）至少 min_m 个 IC，否则不进入合成
+        cutoff = pd.Timestamp(start) - pd.offsets.MonthEnd(1)
+        n_ic = {n: int(ic.loc[:cutoff].notna().sum()) for n, ic in ic_pool.items()}
+        bad = {n: k for n, k in n_ic.items() if k < min_m}
+        if bad:
+            print(f"  ✗ [门禁 1] 以下合成池因子在 {cutoff.date()} 及以前的 IC 不足 {min_m} 个：{bad}")
+            print("    （预热未生效或缓存未覆盖预热起点）→ 不进入合成。")
+            return results
+        print(f"  ✓ [门禁 1] 合成池 {len(n_ic)} 个因子在 {cutoff.date()} 及以前 IC 个数：{min(n_ic.values())}–{max(n_ic.values())}（≥ {min_m}）")
 
-        eq_name = "multi_factor_equal"
-        print_factor_report(eq_name, grp_ret_eq, ic_eq, freq=freq)
-        if save_out:
-            save_report(eq_name, grp_ret_eq, ic_eq, stats_dir, freq=freq)
-            if cap_w is not None:
-                save_report(f"{eq_name}_vw", group_return(composite_eq, fwd_ret, n_groups=_as_list(n_groups)[0],
-                                                          weights=cap_w), ic_eq, stats_dir, freq=freq)
-            _save_parallel_specs(eq_name, composite_eq, fwd_ret, _as_list(n_groups)[0], ic_eq, cap_w,
-                                 bp_nm, cap_lvl, stats_dir, freq)
-            plot_nav_curve(eq_name, grp_ret_eq, img_dir, freq=freq, dual_panel=True)
+    variants = [("main", mode, min_m, stats_dir)]
+    if mode == "rolling_ic":
+        sens_dir = stats_dir / "sensitivity_direction"
+        for m2 in MULTI_FACTOR_CONFIG.get("direction_min_months_sens", []):
+            variants.append((f"min{m2}", "rolling_ic", m2, sens_dir / f"min{m2}"))
+        if MULTI_FACTOR_CONFIG.get("direction_sens_static", True):
+            variants.append(("static", "static", None, sens_dir / "static"))
 
-    # 4.5 ICIR 权重合成
-    if MULTI_FACTOR_CONFIG.get("run_icir_weight", True):
-        print("\n" + "─" * 40)
-        print("  多因子合成：滚动 ICIR 权重")
-        print(f"  滚动窗口：{MULTI_FACTOR_CONFIG['icir_window']} 个月")
+    comp_rows = {}
+    for tag, vmode, vmin, out_dir in variants:
+        print("\n" + "═" * 40)
+        print(f"  合成方向口径：{tag}（{'逐月方向，门槛 ' + str(vmin) + ' 个月' if vmode == 'rolling_ic' else 'FACTOR_DIRECTIONS 静态表'}）"
+              + ("  ← 主口径" if tag == "main" else "  （敏感性）"))
+        dirs = rolling_ic_directions(ic_pool, vmin) if vmode == "rolling_ic" else active_directions
+        if tag == "main" and isinstance(dirs, pd.DataFrame):
+            dirs.to_csv(stats_dir / "composite_directions.csv")
+        aligned = align_factor_directions(pooled, dirs)
+        ret_hist = monthly_ret
+        if tag == "static" and warm != start:
+            # 静态方向敏感性 = 真正复现旧静态口径（S4I-R02）：收益与 IC 历史只从 start 起（ICIR 权重不用预热 IC）。
+            # 池内标准化与静态方向逐月独立，先裁剪不影响 start 起的值；EW 与 ICIR 均与改前路径逐位相同（同一因子输入）。
+            t0 = pd.Timestamp(start)
+            aligned = {k: v.loc[t0:] for k, v in aligned.items()}
+            ret_hist = monthly_ret.loc[t0:]
+        if MULTI_FACTOR_CONFIG.get("use_orthogonalize", False):
+            print("\n  Lowdin 正交化...")
+            aligned = lowdin_orthogonalize(aligned)
+        comp_rows.update(_run_composites(
+            tag, aligned, ret_hist, fwd_ret, start, _as_list(n_groups)[0], freq, save_out,
+            out_dir, img_dir if tag == "main" else None, cap_w,
+            bp_nm if tag == "main" else None, cap_lvl if tag == "main" else None))
 
-        icir_weights = calc_rolling_icir_weights(
-            aligned, monthly_ret,
-            window=MULTI_FACTOR_CONFIG["icir_window"],
-        )
-        print("\n  最新一期各因子权重：")
-        latest_w = icir_weights.dropna(how="all").iloc[-1]
-        for fname, w in latest_w.sort_values(ascending=False).items():
-            print(f"    {fname}: {w:.4f}")
-
-        composite_ir = combine_factors(aligned, weights=icir_weights)
-        grp_ret_ir   = group_return(composite_ir, fwd_ret, n_groups=_as_list(n_groups)[0])
-        ic_ir        = calc_ic(composite_ir, fwd_ret, method="spearman")
-
-        ir_name = "multi_factor_icir"
-        print_factor_report(ir_name, grp_ret_ir, ic_ir, freq=freq)
-        if save_out:
-            save_report(ir_name, grp_ret_ir, ic_ir, stats_dir, freq=freq)
-            if cap_w is not None:
-                save_report(f"{ir_name}_vw", group_return(composite_ir, fwd_ret, n_groups=_as_list(n_groups)[0],
-                                                          weights=cap_w), ic_ir, stats_dir, freq=freq)
-            _save_parallel_specs(ir_name, composite_ir, fwd_ret, _as_list(n_groups)[0], ic_ir, cap_w,
-                                 bp_nm, cap_lvl, stats_dir, freq)
-            plot_nav_curve(ir_name, grp_ret_ir, img_dir, freq=freq, dual_panel=True)
+    _append_composite_inference(stats_dir, comp_rows)
 
     print(f"\n{'=' * 60}")
     print("  多因子合成完成！")
     print("=" * 60)
 
     return results
+
+
+DIRECTION_TABLE_PATH = Path(__file__).resolve().parents[1] / "docs" / "reference" / "factor_directions.csv"
+
+
+def _check_direction_table() -> None:
+    """
+    方向来源表（#51 补 2）：每个启用因子一行，记方向表值、来源（文献 / 经济先验 / 全样本实证）、依据、
+    实证样本区间。这里只核对 table_direction 与 FACTOR_DIRECTIONS 一致；不一致或缺表只告警。
+    """
+    try:
+        t = pd.read_csv(DIRECTION_TABLE_PATH, dtype={"table_direction": "string"})
+    except Exception as e:
+        warnings.warn(f"[directions] 读取方向来源表失败：{e}")
+        return
+    tab = {r.factor: int(r.table_direction) for r in t.itertuples() if pd.notna(r.table_direction) and r.table_direction != ""}
+    bad = {f: (tab.get(f), FACTOR_DIRECTIONS.get(f)) for f in set(tab) | {k for k in FACTOR_DIRECTIONS if FACTOR_FLAGS.get(k)}
+           if tab.get(f) != FACTOR_DIRECTIONS.get(f)}
+    if bad:
+        warnings.warn(f"[directions] 方向来源表与 FACTOR_DIRECTIONS 不一致（表值, 代码值）：{bad}")
+    else:
+        print(f"  ✓ 方向来源表自检通过（{len(tab)} 个有方向的因子与 FACTOR_DIRECTIONS 一致）")
 
 
 def main():
@@ -1061,6 +1205,10 @@ def main():
                 warnings.warn(f"[factor_sources] 因子 {_f} 的登记源文件不存在：{[str(x) for x in _paths]}")
         else:
             print("  ✓ 因子源文件依赖登记自检通过（登记文件均存在）")
+
+    # 方向来源表自检（#51）：docs/reference/factor_directions.csv 的 table_direction 须与 FACTOR_DIRECTIONS 一致
+    if RUN_A:
+        _check_direction_table()
 
     # 构建待运行市场列表（保持固定顺序：A 股 → 港股）
     markets_to_run = []

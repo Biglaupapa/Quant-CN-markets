@@ -51,26 +51,53 @@ def load_factor(name: str, prefix: str = "") -> pd.DataFrame:
     return pd.read_csv(p, index_col=0, parse_dates=True)
 
 
-def build_composite(pool: Optional[Sequence[str]] = None,
-                    directions: Optional[dict] = None) -> pd.DataFrame:
-    """重建既有的多因子合成得分（等权）。
-
-    默认用 `main.py` 里的 `COMBINE_FACTORS` 与 `FACTOR_DIRECTIONS`，
-    即 v3 版本那 10 个因子（7 微观 + 3 基本面）。
+def composite_directions(pool: Sequence[str], fac: Optional[dict] = None,
+                         end: Optional[str] = None, min_months: Optional[int] = None) -> pd.DataFrame:
     """
-    from src.main import COMBINE_FACTORS, FACTOR_DIRECTIONS
+    合成池的逐月方向，与 main 主合成**同一条链**（#51，hub 12-11 裁定）：
+      IC = calc_ic(因子缓存（含 2005 预热）, calc_monthly_returns(WARMUP_START, end).shift(-1))
+      方向 = rolling_ic_directions(IC, MULTI_FACTOR_CONFIG["direction_min_months"])（只用 IC_{≤t−1}，≥18 个月）
+    与 main 写出的 stats/composite_directions.csv 逐格一致（同一缓存、同一 FORMATION_CONFIG 下）。
+    注意：缓存须已按预热起点重算（阶段 8 起）；旧缓存从 2007 起，方向要到约 2008-07 才有。
+    """
+    from src.main import MULTI_FACTOR_CONFIG, WARMUP_START, BACKTEST_END
+    from src.backtest.engine import calc_monthly_returns
+    from src.backtest.metrics import calc_ic
+    from src.strategy.combine_factors import rolling_ic_directions
+
+    fac = fac if fac is not None else {n: load_factor(n) for n in pool}
+    fwd = calc_monthly_returns(start=WARMUP_START, end=end or BACKTEST_END).shift(-1)
+    ic = {n: calc_ic(fac[n], fwd, method="spearman") for n in pool}
+    return rolling_ic_directions(ic, min_months or MULTI_FACTOR_CONFIG.get("direction_min_months", 18))
+
+
+def build_composite(pool: Optional[Sequence[str]] = None,
+                    directions=None,
+                    mode: Optional[str] = None) -> pd.DataFrame:
+    """重建既有的多因子合成得分（等权），作 ML 的同口径基准。
+
+    方向（#51，hub 12-11 裁定：ML 合成基准与主合成一致，不得用全样本方向）：
+      - 默认 `mode` = main 的 `MULTI_FACTOR_CONFIG["direction_mode"]`（主口径 "rolling_ic"）：
+        用 `composite_directions`（与主合成同一函数、≥18 个月的逐月方向）；
+      - `mode="static"`：`FACTOR_DIRECTIONS` 静态表（含全样本回填的方向），只作对照；
+      - 也可直接传 `directions`（dict 或逐月方向矩阵）。
+    池 = `COMBINE_FACTORS`（7 微观 + 3 基本面）；池内重新标准化同 main（#34）。
+    """
+    from src.main import COMBINE_FACTORS, FACTOR_DIRECTIONS, MULTI_FACTOR_CONFIG
     from src.strategy.combine_factors import align_factor_directions, combine_factors
 
     if pool is None:
         pool = COMBINE_FACTORS["microstructure"] + COMBINE_FACTORS["fundamental"]
-    if directions is None:
-        directions = FACTOR_DIRECTIONS
 
     from src.backtest.engine import formation_pool
     from src.strategy.combine_factors import restrict_to_pool
 
-    fac = {n: load_factor(n) for n in pool}
-    fac = restrict_to_pool(fac, formation_pool())          # 与 main 的合成一致（#34）
+    raw = {n: load_factor(n) for n in pool}
+    if directions is None:
+        mode = mode or MULTI_FACTOR_CONFIG.get("direction_mode", "static")
+        directions = (composite_directions(pool, raw) if mode == "rolling_ic"
+                      else {n: FACTOR_DIRECTIONS[n] for n in pool})
+    fac = restrict_to_pool(raw, formation_pool())          # 与 main 的合成一致（#34）
     return combine_factors(align_factor_directions(fac, directions), weights="equal")
 
 

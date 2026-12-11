@@ -52,7 +52,7 @@ def restrict_to_pool(
 
 def align_factor_directions(
     factors_dict: dict[str, pd.DataFrame],
-    direction_map: dict[str, int],
+    direction_map,
 ) -> dict[str, pd.DataFrame]:
     """
     统一因子方向：高得分 = 好股票。
@@ -75,6 +75,17 @@ def align_factor_directions(
         方向对齐后的因子字典，结构不变
     """
     aligned = {}
+    if isinstance(direction_map, pd.DataFrame):
+        # 逐月方向（#51，rolling_ic_directions）：t 月因子乘 t 月方向；方向缺失（冷启动）的月份该因子为 NaN，
+        # 合成时按「当月可用因子」平均（combine_factors 的 nan_mask 处理）。
+        for name, df in factors_dict.items():
+            if name not in direction_map.columns:
+                raise KeyError(f"[combine] 逐月方向矩阵缺少因子 {name}")
+            sign = direction_map[name].reindex(df.index)
+            aligned[name] = df.mul(sign, axis=0)
+            v = sign.dropna()
+            print(f"  [combine] {name}: 逐月方向（有方向 {len(v)} 个月，+1 {int((v > 0).sum())} / −1 {int((v < 0).sum())}）")
+        return aligned
     for name, df in factors_dict.items():
         sign = direction_map.get(name, 1)
         aligned[name] = df * sign
@@ -83,6 +94,25 @@ def align_factor_directions(
         else:
             print(f"  [combine] {name}: 方向保持（+1）")
     return aligned
+
+
+def rolling_ic_directions(ic_dict: dict, min_months: int = 18) -> pd.DataFrame:
+    """
+    主合成方向（#51，hub 12-11 裁定）：t 月方向 = sign(过去 IC 的扩展窗口均值)，只用 IC_{≤ t−1}。
+
+    IC_t（t 月因子 vs t+1 月收益）在 t+1 月末才可知；IC_{t−1} 用的是 t 月实现收益，t 月末已知。
+    所以 t 月用 `ic.shift(1)` 的扩展均值，至少 `min_months` 个非空 IC 才给方向，否则 NaN（冷启动）。
+    主口径门槛 18 个月（2005 预热下组建池 2005-07 起非空，到 2007-01 恰 18 个 IC，保 2007-01 起点），
+    24 / 36 个月作敏感性。均值恰为 0 时记 NaN（无方向）。
+
+    Returns
+    -------
+    pd.DataFrame
+        月 × 因子，取值 +1 / −1 / NaN
+    """
+    ic = pd.DataFrame(ic_dict).sort_index()
+    m = ic.shift(1).expanding(min_periods=min_months).mean()
+    return np.sign(m).where(m != 0)
 
 
 # -----------------------------------------------------------------------------

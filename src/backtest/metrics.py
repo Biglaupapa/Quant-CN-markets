@@ -336,25 +336,43 @@ def single_factor_inference(
     单因子显著性汇总表（每个族成员一行）。
 
     - 族 `family` = 运行开始时冻结的全部启用因子；不在 `results` 里（失败）的因子整行为 NaN，但仍计入族大小。
-    - 多空：有方向（`directions`）的因子先对齐 `LS_aligned = direction × (Gn − G1)`，否则用原始 Gn − G1（aligned=False）。
-      本步方向为静态表（步 4 改为逐月方向时须重新构造再回归，见方案第八节门禁 2）。
+    - 多空：有方向的因子先对齐 `LS_aligned = direction × (Gn − G1)`，否则用原始 Gn − G1（aligned=False）。
+      `directions` 可为静态 dict（{因子: ±1}）或逐月方向矩阵（月 × 因子，#51 `rolling_ic_directions`）：
+      后者按 LS_aligned[t] = direction[t] × LS_raw[t] 逐月构造后再检验 / 回归（门禁 2），冷启动月不进样本。
     - 主检验 = 等权多空均值 NW t；IC 均值、市值加权多空均值各自在族内另做 Holm / BH（辅助）。
     - α（CAPM 用 `mkt_ff`；CAPM 稳健性用 ch3["MKT"]；CH-3 用 ch3[MKT, SMB, VMG]）的 p 只作描述，**不进检验族**。
       α 为**描述性**结果：ff3_monthly 的月度 MKT 与日度复合不完全一致（最大 4.3%，原因未确认，阶段 6 追查）。
     - 异常隔离（S2I-R01）：每个因子的 IC / 等权多空 / 市值加权多空 / 每组 α 各自 try，失败项为 NaN 并记入
       `errors` 列，不影响其他因子与族大小。
     """
+    dynamic = isinstance(directions, pd.DataFrame)
     rows = {}
     for f in family:
         res = results.get(f)
-        d = directions.get(f)
+        if dynamic:
+            # 逐月方向（#51 门禁 2）：先构造 LS_aligned[t] = direction[t] × LS_raw[t]，再检验 / 回归；
+            # 方向缺失的月份（冷启动）不进样本。不是事后乘方向。
+            d = directions[f] if f in directions.columns else None
+        else:
+            d = directions.get(f)
         # 方向只对实际有结果的因子有意义（S2I-R02）：缺失行 aligned=False、direction=NaN
-        row = {"in_results": res is not None,
-               "direction": d if (d is not None and res is not None) else np.nan,
-               "aligned": bool(res is not None and d is not None)}
+        if dynamic:
+            dv = d.dropna() if d is not None else pd.Series(dtype=float)
+            row = {"in_results": res is not None,
+                   "direction": (float(dv.iloc[-1]) if len(dv) and res is not None else np.nan),
+                   "aligned": bool(res is not None and d is not None),
+                   "direction_mode": "rolling_ic" if d is not None else "",
+                   "dir_flips": int((dv.diff().abs() > 0).sum()) if res is not None and d is not None else np.nan}
+        else:
+            row = {"in_results": res is not None,
+                   "direction": d if (d is not None and res is not None) else np.nan,
+                   "aligned": bool(res is not None and d is not None)}
         errs: list = []
         if res is not None:
-            sign = d if d is not None else 1
+            if dynamic:
+                sign = (lambda idx, d=d: d.reindex(idx)) if d is not None else (lambda idx: 1)
+            else:
+                sign = (lambda idx, d=d: d) if d is not None else (lambda idx: 1)
 
             def _ic():
                 ic = nw_mean_test(res["ic_series"], lags)
@@ -371,7 +389,7 @@ def single_factor_inference(
                 g = res.get(key)
                 if g is None or "LS" not in g:
                     continue
-                ls = g["LS"] * sign
+                ls = (g["LS"] * sign(g.index)).dropna() if dynamic else g["LS"] * sign(g.index)
                 pre = f"{tag}_" if tag == "vw_ls" else ""
 
                 def _mean(ls=ls, tag=tag):
