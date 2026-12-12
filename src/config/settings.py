@@ -142,6 +142,7 @@ DATABASE_FIELD_MAP = {
     "pcf_ocf_fwd_hist": "../../vendor/jydb/pcf_ocf_fwd_hist_jydb.csv",   # 动态市现率（经营现金流）
     "pcf_ncf_ttm":      "../../vendor/jydb/pcf_ncf_ttm_jydb.csv",        # 市现率（现金净增加额，TTM）
     "pe_to_rev_cagr3y": "../../vendor/jydb/pe_to_rev_cagr3y_jydb.csv",   # PE TTM ÷ 营收三年复合增速
+    "pe_ttm_jydb":      "../../vendor/jydb/pe_ttm_jydb.csv",             # 聚源 PE（TTM）——**只用于** pe_rev_cagr3y 的符号过滤（核对 S3-Q21），不进任何因子本身
     "dividend_cal_lyr": "../../vendor/jydb/dividend_ratio_cal_lyr_jydb.csv",  # 股息率：上一日历年按除息日（%，不分红记 0）
     "ps_ttm":           "ps_ttm.csv",           # 市销率 TTM（Choice PSTTM）
     # 企业价值：聚源 EnterpriseValueN / EVToEBITDA（2026-12-11 起，待办 #44；核对 docs/【核对】阶段1-数据层.md 第十节）。

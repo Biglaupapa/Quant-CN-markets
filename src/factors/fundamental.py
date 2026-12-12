@@ -637,11 +637,22 @@ def calc_ncfp_ttm(start: Optional[str] = None, end: Optional[str] = None) -> pd.
 def calc_pe_rev_cagr3y(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
     """
     PE TTM ÷ 营业收入三年复合增长率（成长调整估值，类 PEG，用历史实际营收增长）。
-    越小越便宜。负值（PE 或增速为负）置 NaN，同 est_peg。与 ep 截面秩相关 −0.65。
-    数据：pe_to_rev_cagr3y（聚源 PETTMToORRate）。
+    越小越便宜。只保留比值 > 0 且同日聚源 PE TTM > 0（即 PE、增速同为正），同 est_peg。与 ep 截面秩相关 −0.65。
+    数据：pe_to_rev_cagr3y（聚源 PETTMToORRate）+ pe_ttm_jydb（聚源 PE TTM，同表同日，只用于符号过滤）。
     """
-    x = _jydb_monthly("pe_to_rev_cagr3y", start, end, "pe_rev_cagr3y")
-    return pd.DataFrame() if x is None else preprocess(x.where(x > 0))
+    # 2026-12-12（核对 S3-Q21 / N1）：比值 > 0 不能排除「PE 与增速同为负」；同源过滤聚源 PE TTM > 0
+    # （PE > 0 且比值 > 0 ⇒ 增速 > 0）。同日且不回退（同 est_peg）：月末值 = 比值月内最后有值日的比值，
+    # 同一天聚源 PE TTM > 0 才保留，否则置空。pe_ttm_jydb 只用于这一个因子的过滤。
+    d = load_data(["pe_to_rev_cagr3y", "pe_ttm_jydb"], start=start, end=end)
+    x, pe = d.get("pe_to_rev_cagr3y"), d.get("pe_ttm_jydb")
+    if x is None or pe is None:
+        warnings.warn("[fundamental] pe_rev_cagr3y: 缺少 pe_to_rev_cagr3y / pe_ttm_jydb 数据")
+        return pd.DataFrame()
+    mask = build_investable_mask(start=start, end=end, freq="D")
+    x_d = apply_universe(x, mask)
+    pe_sync = pe.reindex_like(x_d).fillna(-np.inf).where(x_d.notna())   # 只在比值有值日有值 → 取到同一天
+    x_m, pe_m = to_monthly(x_d, method="last"), to_monthly(pe_sync, method="last")
+    return preprocess(x_m.where((x_m > 0) & (pe_m > 0)))
 
 
 def calc_dy_cal_lyr(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:

@@ -33,6 +33,7 @@ _INV = ["trade_status", "is_st", "listing_days"]
 _IND = ["vendor/jydb/industry_sw_jydb.csv"]       # 申万一级（时点）：会计因子的市值 + 行业中性化
 _FF3D = ["factors/ff3_daily.csv"]                 # ff3_builder 派生产物：β / IVOL / PS 类
 # 2026-12-11（核对 M1）：β / IVOL / PS / AP 类改用有成交日收益，新增读 trade_status
+# 2026-12-11（核对 K1–K11）：会计块 10 个因子的 PIT 依赖按改后代码重登（check_factor_sources.py --only 追踪生成）
 
 
 def _pit(field: str, *kinds: str) -> list[str]:
@@ -63,7 +64,7 @@ FACTOR_SOURCE_FIELDS: dict[str, list[str]] = {
     'ep_fwd_hist': ['pe_fwd_hist'] + _INV,
     'cfp_fwd_hist': ['pcf_ocf_fwd_hist'] + _INV,
     'ncfp_ttm': ['pcf_ncf_ttm'] + _INV,
-    'pe_rev_cagr3y': ['pe_to_rev_cagr3y'] + _INV,
+    'pe_rev_cagr3y': ['pe_to_rev_cagr3y', 'pe_ttm_jydb'] + _INV,   # pe_ttm_jydb 只用于符号过滤（S3-Q21）
     'dy_cal_lyr': ['dividend_cal_lyr'] + _INV,
     'ps_ttm': ['ps_ttm'] + _INV,
     'ev_ebitda': ['ev_ebitda'] + _INV,
@@ -174,42 +175,42 @@ FACTOR_EXTRA_FILES: dict[str, list[str]] = {
     'gp_at': _pit('BIZCOST', 'cur', 'py_ann', 'py_same') + _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'netmargin': _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('PARENETP', 'cur', 'py_ann', 'py_same') + _IND,
     'pi_nix': _pit('NETPROFIT', 'cur', 'py_ann', 'py_same') + _pit('TOTPROFIT', 'cur', 'py_ann', 'py_same') + _IND,
-    'oaccruals_at': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('PARENETP', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
+    'oaccruals_at': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('NETPROFIT', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'taccruals_ni': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('NETPROFIT', 'cur', 'py_ann', 'py_same') + _IND,
     'ocf_at': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'ocf_debt': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('TOTLIAB', 'cur') + _IND,
     'ocf_ni': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('PARENETP', 'cur', 'py_ann', 'py_same') + _IND,
     'at_gr1': _pit('TOTASSET', 'cur', 'py_same') + _IND,
-    'be_gr1a': _pit('PARESHARRIGH', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
+    'be_gr1a': _pit('PARESHARRIGH', 'cur', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'sale_gr1': _pit('BIZINCO', 'cur', 'py_same') + _IND,
     'ni_gr1': _pit('PARENETP', 'cur', 'py_same') + _IND,
     'inv_gr1a': _pit('INVE', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
     'rec_gr1a': _pit('ACCORECE', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
-    'cash_gr1a': _pit('CURFDS', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
+    'cash_gr1a': _pit('CURFDS', 'cur', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'debt_gr1': _pit('TOTLIAB', 'cur', 'py_same') + _IND,
     'debtlt_gr1a': _pit('LONGBORR', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
-    'tax_gr1a': _pit('INCOTAXEXPE', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
-    'capx_gr1a': _pit('ACQUASSETCASH', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
+    'tax_gr1a': _pit('INCOTAXEXPE', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
+    'capx_gr1a': _pit('ACQUASSETCASH', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur', 'py_ann', 'py_same') + _IND,
     'capx_at': _pit('ACQUASSETCASH', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'lev': _pit('TOTASSET', 'cur') + _pit('TOTLIAB', 'cur') + _IND,
     'ca_cl': _pit('TOTALCURRLIAB', 'cur') + _pit('TOTCURRASSET', 'cur') + _IND,
-    'caliq_cl': _pit('INVE', 'cur') + _pit('TOTALCURRLIAB', 'cur') + _pit('TOTCURRASSET', 'cur') + _IND,
+    'caliq_cl': _pit('INVE', 'cur') + _pit('TOTALCURRLIAB', 'cur') + _pit('TOTCURRASSET', 'cur') + _pit('TOTASSET', 'cur') + _IND,
     'cash_at': _pit('CURFDS', 'cur') + _pit('TOTASSET', 'cur') + _IND,
-    'noa_at': _pit('CURFDS', 'cur') + _pit('LONGBORR', 'cur') + _pit('SHORTTERMBORR', 'cur') + _pit('TOTASSET', 'cur') + _pit('TOTLIAB', 'cur') + _IND,
+    'noa_at': _pit('CURFDS', 'cur') + _pit('LONGBORR', 'cur') + _pit('SHORTTERMBORR', 'cur') + _pit('TOTASSET', 'cur', 'py_same') + _pit('TOTLIAB', 'cur') + _IND,
     'sale_at': _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'sale_inv': _pit('BIZCOST', 'cur', 'py_ann', 'py_same') + _pit('INVE', 'cur', 'py_same') + _IND,
     'sale_rec': _pit('ACCORECE', 'cur', 'py_same') + _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _IND,
     'rd_sale': _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('DEVEEXPE', 'cur', 'py_ann', 'py_same') + _IND,
     'rd_at': _pit('DEVEEXPE', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
-    'niq_su': ['mappings/security_map.csv'] + ['vendor/caihui/income_stmt_caihui.csv'] + ['vendor/caihui/pit/_meta__enddate.csv'],
-    'saleq_su': ['mappings/security_map.csv'] + ['vendor/caihui/income_stmt_caihui.csv'] + ['vendor/caihui/pit/_meta__enddate.csv'],
-    'ni_inc8q': ['mappings/security_map.csv'] + ['vendor/caihui/income_stmt_caihui.csv'] + ['vendor/caihui/pit/_meta__enddate.csv'],
+    'niq_su': ['mappings/security_map.csv'] + ['vendor/caihui/income_stmt_caihui.csv', 'vendor/caihui/balance_sheet_caihui.csv', 'vendor/caihui/cashflow_stmt_caihui.csv'] + ['vendor/caihui/pit/_meta__enddate.csv'],   # 三表：统一公告日（S3-A303 a）
+    'saleq_su': ['mappings/security_map.csv'] + ['vendor/caihui/income_stmt_caihui.csv', 'vendor/caihui/balance_sheet_caihui.csv', 'vendor/caihui/cashflow_stmt_caihui.csv'] + ['vendor/caihui/pit/_meta__enddate.csv'],   # 三表：统一公告日（S3-A303 a）
+    'ni_inc8q': ['mappings/security_map.csv'] + ['vendor/caihui/income_stmt_caihui.csv', 'vendor/caihui/balance_sheet_caihui.csv', 'vendor/caihui/cashflow_stmt_caihui.csv'] + ['vendor/caihui/pit/_meta__enddate.csv'],   # 三表：统一公告日（S3-A303 a）
     'f_score': _pit('BIZCOST', 'cur', 'py_ann', 'py_same') + _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('LONGBORR', 'cur', 'py_same') + _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('PARENETP', 'cur', 'py_ann', 'py_same') + _pit('TOTALCURRLIAB', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _pit('TOTCURRASSET', 'cur', 'py_same'),
     'qmj_prof': _pit('BIZCOST', 'cur', 'py_ann', 'py_same') + _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('PARENETP', 'cur', 'py_ann', 'py_same') + _pit('PARESHARRIGH', 'cur') + _pit('TOTASSET', 'cur'),
     'capex_abn': _pit('ACQUASSETCASH', 'cur', 'py_ann', 'py_same') + _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _IND,
-    'dsale_dinv': _pit('BIZINCO', 'cur', 'py_same') + _pit('INVE', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
-    'dsale_drec': _pit('ACCORECE', 'cur', 'py_same') + _pit('BIZINCO', 'cur', 'py_same') + _pit('TOTASSET', 'cur', 'py_same') + _IND,
-    'dsale_dsga': _pit('BIZINCO', 'cur', 'py_same') + _pit('SALESEXPE', 'cur', 'py_same') + _IND,
+    'dsale_dinv': _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('INVE', 'cur') + _pit('TOTASSET', 'cur') + _IND,
+    'dsale_drec': _pit('ACCORECE', 'cur') + _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
+    'dsale_dsga': _pit('BIZINCO', 'cur', 'py_ann', 'py_same') + _pit('SALESEXPE', 'cur', 'py_ann', 'py_same') + _IND,
     'cfp': _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'fcf_me': _pit('ACQUASSETCASH', 'cur', 'py_ann', 'py_same') + _pit('MANANETR', 'cur', 'py_ann', 'py_same') + _pit('TOTASSET', 'cur') + _IND,
     'debt_me': _pit('TOTASSET', 'cur') + _pit('TOTLIAB', 'cur') + _IND,

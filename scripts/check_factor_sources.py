@@ -160,6 +160,12 @@ STATIC_ALLOW_KEYS = {
              "是死回退（该调用只加载 close_adj / amt，不会读 close）",
     "open": "仅 USE_ADJ_PRICE=False 分支（主框架为 True，读 open_adj）",
 }
+# 字面路径常量：代码文件而非数据源（数据依赖已按其读取的报表另行登记）
+STATIC_ALLOW_LITERAL_PATHS = {
+    "/Users/louis/MyProjects/Database/src/vendor_pit.py":
+        "accounting._vendor_pit：借用 Database 的报表读取与公告日规则（代码，不是数据）；"
+        "它读的三张报表已登记在 niq_su / saleq_su / ni_inc8q 下（S3-A303 方案 a）",
+}
 STATIC_ALLOW_PATHS = {
     "ARCHIVE_DATA_DIR": "存档 net_profit，仅 net_profit_yoy 使用，该因子关闭（S1-Q12）",
     "HK_DATABASE_DIR": "港股（本登记只管 A 股缓存）",
@@ -191,7 +197,9 @@ def static_scan(reg_fields: set[str], reg_files: set[str]):
                     elif "/Users/" in v:
                         pv = Path(v).resolve()
                         ok = str(pv) in reg_files or any(Path(r).is_relative_to(pv) for r in reg_files)
-                        if not ok:
+                        if v in STATIC_ALLOW_LITERAL_PATHS:
+                            allowed.append(f"path {v} @ {loc}：{STATIC_ALLOW_LITERAL_PATHS[v]}")
+                        elif not ok:
                             unreg.append(f"path {v} @ {loc}")
                     elif v.endswith((".csv", ".h5", ".parquet", ".pkl", ".xlsx")) and len(Path(v).stem) > 0 \
                             and not v.startswith("."):
@@ -219,10 +227,14 @@ def needs_registration(p: Path) -> bool:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--emit", action="store_true")
+    ap.add_argument("--only", default="", help="逗号分隔的因子名：只追踪这些（局部核对用；全量核对不要加）")
     args = ap.parse_args()
 
     import src.main as M
     enabled = [f for f, on in M.FACTOR_FLAGS.items() if on]
+    if args.only:
+        want = [x.strip() for x in args.only.split(",") if x.strip()]
+        enabled = [f for f in enabled if f in want]
     trace, errors = {}, {}
     t0 = time.time()
     global _cur
@@ -264,10 +276,13 @@ def main():
         extra = sorted(str(p) for p in FS.factor_source_files(f) if str(p.resolve()) not in traced_all)
         if extra:
             stale[f] = extra
-    not_enabled = sorted((set(FS.FACTOR_SOURCE_FIELDS) | set(FS.FACTOR_EXTRA_FILES)) - set(enabled))
+    not_enabled = sorted((set(FS.FACTOR_SOURCE_FIELDS) | set(FS.FACTOR_EXTRA_FILES))
+                         - {f for f, on in M.FACTOR_FLAGS.items() if on})
     all_reg = {str(p) for f in enabled for p in FS.factor_source_files(f)}
     import_files = sorted(p for p in import_rec["files"] if needs_registration(Path(p)))
-    import_unreg = [p for p in import_files if p not in all_reg]
+    # 模块导入时读的源只要登记在**任一启用因子**下即可（--only 时不能只看子集）
+    all_reg_on = {str(p) for f, on in M.FACTOR_FLAGS.items() if on for p in FS.factor_source_files(f)}
+    import_unreg = [p for p in import_files if p not in all_reg_on]
     if import_unreg:
         unregistered["<模块导入时读取>"] = [f"file:{p}" for p in import_unreg]
 
@@ -275,8 +290,10 @@ def main():
            "unregistered": unregistered, "registered_but_not_read": stale,
            "registered_not_enabled": not_enabled, "import_time_files": import_files,
            "missing_registered_files": {k: [str(x) for x in v] for k, v in FS.missing_source_files().items()}}
-    reg_fields = {x for f in enabled for x in FS.FACTOR_SOURCE_FIELDS.get(f, [])}
-    static_unreg, static_allowed = static_scan(reg_fields, all_reg)
+    # 静态兜底总是对**全部启用因子**的登记并集比对（--only 只缩小动态追踪范围）
+    all_on = [f for f, on in M.FACTOR_FLAGS.items() if on]
+    reg_fields = {x for f in all_on for x in FS.FACTOR_SOURCE_FIELDS.get(f, [])}
+    static_unreg, static_allowed = static_scan(reg_fields, {str(p) for f in all_on for p in FS.factor_source_files(f)})
     out["static_unregistered"] = static_unreg
     out["static_allowed"] = static_allowed
     od = ROOT / "output" / "factor_sources_check"

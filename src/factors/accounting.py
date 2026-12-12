@@ -108,21 +108,52 @@ SPARSE_ZERO = {"LONGBORR", "SHORTTERMBORR", "INVE", "ACCORECE", "NOTESRECE",
 
 
 def _z(field: str, variant: str = "cur") -> pd.DataFrame:
-    """稀疏科目读取：缺失即 0。"""
+    """稀疏科目读取：缺失即 0——**只在该期报表存在时**（同一变体的总资产非空）补 0。
+
+    2026-12-11（核对 K11）：原先整张面板补 0（含未上市 / 无报表的格子），靠分母用 `_avg("TOTASSET")`
+    （含上年总资产）挡住「上年无报表」的格子；`_chg_at` 改为除以当期总资产后，必须在这里按
+    报表存在性补 0，否则上年无报表会被当成 0、变化额等于当期全额。
+    """
     df = _pit(field, variant)
-    return df.fillna(0) if field in SPARSE_ZERO else df
+    if field not in SPARSE_ZERO:
+        return df
+    has_report = _pit("TOTASSET", variant).reindex_like(df).notna()
+    return df.fillna(0).where(has_report)
+
+
+def _ttm_z(field: str) -> pd.DataFrame:
+    """稀疏累计科目的 TTM（缺失按 0，只在报表存在时）。"""
+    return _z(field, "cur") + _z(field, "py_ann") - _z(field, "py_same")
 
 
 def _chg_at(field: str) -> pd.DataFrame:
     """
-    同比变化额 ÷ 平均总资产（JKP 的 `_gr1a` 后缀，`a` = scaled by assets）。
+    同比变化额 ÷ **当期**总资产（JKP `chg_to_assets`，`_gr1a` 后缀，char_macros.sas:339-346）。
+    只用于**资产负债表时点科目**（同期两个时点之差）；累计流量科目用 `_chg_at_ttm`。
 
     ⚠️ 这**不是**百分比增长率。JKP 对存货、应收、借款、税项这类科目一律用
     「变化额除以总资产」而非增长率——因为基期可能是 0 或接近 0，
     增长率会爆表。首版写成了 `_yoy`，是定义错误，已改正。
+    2026-12-11（核对 K11，hub 裁定）：分母由平均总资产改为当期总资产，与 JKP 同名口径一致。
     """
     d = _z(field, "cur") - _z(field, "py_same")
-    return d / _avg("TOTASSET")
+    return d / _pit("TOTASSET")
+
+
+def _chg_at_ttm(field: str) -> pd.DataFrame:
+    """累计流量科目的同比变化额 ÷ 当期总资产：(TTM_t − TTM_{t−12 月}) / 总资产（核对 K2 / S3-Q32）。
+
+    原先直接用 cur − py_same（同期累计值之差），Q1 是 3 个月、年报是 12 个月，量级随报告季别跳变。
+    月频 PIT 面板的 `shift(12)` = 12 个月前**当时可见**的 TTM，不前视。
+    """
+    x = _ttm_z(field) if field in SPARSE_ZERO else _ttm(field)
+    return (x - x.shift(12)) / _pit("TOTASSET")
+
+
+def _chg_to_exp(x: pd.DataFrame) -> pd.DataFrame:
+    """JKP `chg_to_exp`（char_macros.sas:360-368）：当前值 ÷ 前两年同口径均值 − 1，均值 ≤ 0 置空。"""
+    base = (x.shift(12) + x.shift(24)) / 2
+    return (x / base.where(base > 0) - 1)
 
 
 def _mktcap(start, end) -> pd.DataFrame:
@@ -151,7 +182,8 @@ def _align(df: pd.DataFrame, mask_m: pd.DataFrame) -> pd.DataFrame:
 SPECS: dict[str, tuple] = {
     # ── 盈利能力 ──
     "ni_be":        (lambda: _ttm("PARENETP") / _pit("PARESHARRIGH"),   True,  "ROE（TTM归母净利/归母权益）"),
-    "niq_at":       (lambda: _ttm("NETPROFIT") / _pit("TOTASSET"),      True,  "ROA（TTM净利/总资产）"),
+    # ⚠️ niq_at 是 **TTM 版**（TTM 净利 / 当期总资产），不是 JKP 的单季口径（单季净利 / 上季总资产）；核对 K8 决定保留公式
+    "niq_at":       (lambda: _ttm("NETPROFIT") / _pit("TOTASSET"),      True,  "ROA（TTM净利/总资产；非 JKP 单季口径）"),
     "ope_be":       (lambda: _ttm("PERPROFIT") / _pit("PARESHARRIGH"),  True,  "营业利润/归母权益"),
     "ebit_sale":    (lambda: (_ttm("TOTPROFIT") + _ttm("FINEXPE")) / _ttm("BIZINCO"), True, "EBIT利润率"),
     "gp_at":        (lambda: (_ttm("BIZINCO") - _ttm("BIZCOST")) / _pit("TOTASSET"), True, "毛利/总资产（GPA）"),
@@ -159,12 +191,16 @@ SPECS: dict[str, tuple] = {
     "pi_nix":       (lambda: _ttm("TOTPROFIT") / _ttm("NETPROFIT"),     True,  "税前利润/净利润"),
 
     # ── 应计与盈利质量（与量价正交性最高的一组）──
-    # ⚠️ `.abs()` 只用在 `_yoy` 的**基期**上（基期为负时增长率符号会翻转）。
-    # **比值的分母绝不能取 abs**——分母符号有经济含义。首版给 `ocf_ni` /
-    # `taccruals_ni` 的分母加了 abs，27.7% 的公司归母净利为负、符号被翻，
-    # 逐截面 Spearman 从 0.985 掉到 0.712。
-    "oaccruals_at": (lambda: (_ttm("PARENETP") - _ttm("MANANETR")) / _pit("TOTASSET"), True, "经营应计/总资产（Sloan 1996）"),
-    "taccruals_ni": (lambda: (_ttm("NETPROFIT") - _ttm("MANANETR")) / _ttm("NETPROFIT"),       True, "总应计/净利润"),
+    # ⚠️ 分母取不取 abs 按因子的文献定义逐个定（核对 S3-Q34 / A305）：
+    #   - `ocf_ni`（现金含量）分母**带符号**：首版加过 abs，27.7% 的公司归母净利为负、符号被翻，
+    #     与财汇 OPNCFTONP 的逐截面 Spearman 从 0.985 掉到 0.712，故去掉；
+    #   - `taccruals_ni`（百分比应计，Hafzalla et al. 2011 / JKP）分母按原文为 **|净利|**（2026-12-11 K8 改）；
+    #   - `_yoy` 只对**基期**取 abs（基期为负时增长率符号会翻转）。
+    # 2026-12-11（核对 K10）：oaccruals_at 分子改用合并净利 NETPROFIT（原归母 PARENETP），与合并经营现金流同口径
+    "oaccruals_at": (lambda: (_ttm("NETPROFIT") - _ttm("MANANETR")) / _pit("TOTASSET"), True, "经营应计/总资产（Sloan 1996）"),
+    # 2026-12-11（核对 K8）：taccruals_ni 分母改为 |TTM 净利|（Hafzalla et al. 2011 / JKP 百分比应计）；
+    # 分子仍为「净利 − 经营现金流」简化式（JKP 另含净金融资产变化，数据不全）。ocf_ni 保持带符号分母。
+    "taccruals_ni": (lambda: (_ttm("NETPROFIT") - _ttm("MANANETR")) / _ttm("NETPROFIT").abs(), True, "总应计/|净利润|"),
     "ocf_at":       (lambda: _ttm("MANANETR") / _pit("TOTASSET"),       True,  "经营现金流/总资产"),
     "ocf_debt":     (lambda: _ttm("MANANETR") / _pit("TOTLIAB"),        True,  "经营现金流/总负债"),
     "ocf_ni":       (lambda: _ttm("MANANETR") / _ttm("PARENETP"),       True, "经营现金流/归母净利（现金含量）"),
@@ -179,18 +215,18 @@ SPECS: dict[str, tuple] = {
     "cash_gr1a":    (lambda: _chg_at("CURFDS"),                            True,  "货币资金增长率"),
     "debt_gr1":     (lambda: _yoy("TOTLIAB"),                           True,  "总负债增长率"),
     "debtlt_gr1a":  (lambda: _chg_at("LONGBORR"),                          True,  "长期借款增长率"),
-    "tax_gr1a":     (lambda: _chg_at("INCOTAXEXPE"),                       True,  "所得税费用增长率"),
-    "capx_gr1a":    (lambda: _chg_at("ACQUASSETCASH"),                     True,  "资本支出增长率"),
+    "tax_gr1a":     (lambda: _chg_at_ttm("INCOTAXEXPE"),                   True,  "所得税费用 TTM 同比变化 / 总资产"),
+    "capx_gr1a":    (lambda: _chg_at_ttm("ACQUASSETCASH"),                 True,  "资本支出 TTM 同比变化 / 总资产"),
     "capx_at":      (lambda: _ttm("ACQUASSETCASH") / _pit("TOTASSET"),  True,  "资本支出强度"),
 
     # ── 杠杆与偿债 ──
     "lev":          (lambda: _pit("TOTLIAB") / _pit("TOTASSET"),        True,  "资产负债率"),
     "ca_cl":        (lambda: _pit("TOTCURRASSET") / _pit("TOTALCURRLIAB"), True, "流动比率"),
-    "caliq_cl":     (lambda: (_pit("TOTCURRASSET") - _pit("INVE")) / _pit("TOTALCURRLIAB"), True, "速动比率"),
+    "caliq_cl":     (lambda: (_pit("TOTCURRASSET") - _z("INVE")) / _pit("TOTALCURRLIAB"), True, "速动比率"),   # 存货缺失按 0（K5）
     "cash_at":      (lambda: _pit("CURFDS") / _pit("TOTASSET"),         True,  "现金占总资产"),
     "noa_at":       (lambda: (_pit("TOTASSET") - _pit("CURFDS")
                               - (_pit("TOTLIAB") - _z("SHORTTERMBORR") - _z("LONGBORR")))
-                             / _pit("TOTASSET"),                        True,  "净经营资产/总资产"),
+                             / _pit("TOTASSET", "py_same"),             True,  "净经营资产/滞后一年总资产"),   # K8：JKP lag12(at)
 
     # ── 运营效率 ──
     "sale_at":      (lambda: _ttm("BIZINCO") / _pit("TOTASSET"),        True,  "总资产周转率"),
@@ -219,17 +255,21 @@ SPECS: dict[str, tuple] = {
     "capex_abn":    (lambda: _capex_abn(),                              True,  "异常资本支出（相对三年均值）"),
 
     # ── 销售与配套项目的背离（盈余管理/舞弊的经典代理）──
-    "dsale_dinv":   (lambda: _yoy("BIZINCO") - _chg_at("INVE"),            True,  "营收增长 − 存货增长"),
-    "dsale_drec":   (lambda: _yoy("BIZINCO") - _chg_at("ACCORECE"),        True,  "营收增长 − 应收增长"),
-    "dsale_dsga":   (lambda: _yoy("BIZINCO") - _yoy("SALESEXPE"),       True,  "营收增长 − 销售费用增长"),
+    # 2026-12-11（核对 K3）：按 JKP chg_to_exp——各项先算「当前值 / 前两年同口径均值 − 1」再相减。
+    # 原实现为营收同比增长率减「存货 / 应收变化额 ÷ 总资产」，两项单位不同。流量用 TTM，时点科目用 _z。
+    "dsale_dinv":   (lambda: _chg_to_exp(_ttm("BIZINCO")) - _chg_to_exp(_z("INVE")),       True,  "营收相对预期 − 存货相对预期"),
+    "dsale_drec":   (lambda: _chg_to_exp(_ttm("BIZINCO")) - _chg_to_exp(_z("ACCORECE")),   True,  "营收相对预期 − 应收相对预期"),
+    "dsale_dsga":   (lambda: _chg_to_exp(_ttm("BIZINCO")) - _chg_to_exp(_ttm("SALESEXPE")), True, "营收相对预期 − 销售费用相对预期"),
 }
 
 # 分母是市值的因子单列——它们要跨源取 Choice 的 market_value，签名不同
 SPECS_MV: dict[str, tuple] = {
     "cfp":          (lambda mv: _ttm("MANANETR") / mv,                  "经营现金流/市值"),
     "fcf_me":       (lambda mv: (_ttm("MANANETR") - _ttm("ACQUASSETCASH")) / mv, "自由现金流/市值"),
-    "debt_me":      (lambda mv: _pit("TOTLIAB") / mv,                   "总负债/市值"),
-    "netdebt_me":   (lambda mv: (_pit("TOTLIAB") - _pit("CURFDS")) / mv, "净负债/市值"),
+    # ⚠️ debt_me / netdebt_me（及 debt_gr1）用**总负债**，不是 JKP 的有息负债（长短期借款 + 债券等）；
+    #    PIT 只有短借、长借，应付债券等未入库，核对 K8 决定保留总负债口径
+    "debt_me":      (lambda mv: _pit("TOTLIAB") / mv,                   "总负债/市值（非 JKP 有息负债口径）"),
+    "netdebt_me":   (lambda mv: (_pit("TOTLIAB") - _pit("CURFDS")) / mv, "净负债/市值（总负债口径）"),
     "rd_me":        (lambda mv: _ttm("DEVEEXPE") / mv,                  "研发费用/市值"),
 }
 
@@ -297,15 +337,47 @@ _MAP = pd.read_csv(Path("/Users/louis/MyProjects/Database/data/mappings/security
 _C2CODES = _MAP.groupby("caihui_compcode")["choice_code"].apply(list).to_dict()
 
 
+@lru_cache(maxsize=1)
+def _vendor_pit():
+    """Database 的 PIT 构建模块（`Database/src/vendor_pit.py`），只借用其报表读取与公告日规则，不运行其主流程。"""
+    import importlib.util
+    import logging as _logging
+    spec = importlib.util.spec_from_file_location(
+        "vendor_pit", "/Users/louis/MyProjects/Database/src/vendor_pit.py")
+    mod = importlib.util.module_from_spec(spec)
+    root = _logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    spec.loader.exec_module(mod)                                   # 其模块级 logging.basicConfig 会改根 logger
+    for h in list(root.handlers):                                  # 撤销：恢复 Quant 原有的根 logger 配置
+        if h not in handlers:
+            root.removeHandler(h)
+    root.setLevel(level)
+    _logging.getLogger("vendor_pit").setLevel(_logging.WARNING)   # 屏蔽其 INFO 日志
+    return mod
+
+
 @lru_cache(maxsize=32)
 def _period_panel(field: str, fname: str = "income_stmt_caihui.csv") -> pd.DataFrame:
-    """报告期 × 股票的**首次披露**累计值（REPORTTYPE=1）。"""
-    df = pd.read_csv(RAW_DIR / fname,
-                     usecols=["COMPCODE", "ENDDATE", "REPORTTYPE", "PUBLISHDATE", field],
-                     dtype={"COMPCODE": str, "ENDDATE": str,
-                            "REPORTTYPE": str, "PUBLISHDATE": str})
-    df = df[df.REPORTTYPE == "1"].sort_values("PUBLISHDATE")
-    df = df.drop_duplicates(subset=["COMPCODE", "ENDDATE"], keep="first")
+    """报告期 × 股票的**首次披露**累计值（REPORTTYPE=1）。
+
+    2026-12-12（核对 S3-A303 方案 a，hub 裁定）：改用 Database 的 `vendor_pit.load_statement` 读表——
+    与 PIT 层同一套规则（RT=1 的公告日统一为三表最早值、占位符公告日按法定截止日兜底），
+    不再自己按利润表本表 PUBLISHDATE 排序取首行。`load_statement` 返回 RT 1 / 3 两版且不带 REPORTTYPE 列，
+    这里按其保留的原始行号回读 REPORTTYPE、只取 RT=1（若取「每个报告期公告日最早的一行」，
+    有 114 / 116 个报告期会取到同日或更早日期的 RT=3 重述值）。月末可见性仍由 `_meta__enddate` 决定。
+    核值：取值与原实现逐位相同（`output/audit_stage3_b3/verify_a303a.py`）。
+    """
+    vp = _vendor_pit()
+    df = vp.load_statement(fname, [field])
+    # ⚠️ 依赖 load_statement 的实现细节：它返回的 DataFrame **保留了原 CSV 的行号作索引**（只做行过滤、不重排 / 不重置索引），
+    # 这里按行号回读 REPORTTYPE。若 Database 改了该函数（如 reset_index），下面的断言会报错而不是静默取错版本（核对 S3-A313）。
+    raw = pd.read_csv(RAW_DIR / fname, usecols=["COMPCODE", "ENDDATE", "REPORTTYPE"], dtype=str)
+    assert df.index.isin(raw.index).all() and \
+        (raw.loc[df.index, ["COMPCODE", "ENDDATE"]].to_numpy() == df[["COMPCODE", "ENDDATE"]].to_numpy()).all(), \
+        "vendor_pit.load_statement 未保留原行号，无法回读 REPORTTYPE"
+    rt = raw["REPORTTYPE"]
+    df = df[rt.reindex(df.index).to_numpy() == "1"]
+    df = df.sort_values("PUBLISHDATE", kind="stable").drop_duplicates(subset=["COMPCODE", "ENDDATE"], keep="first")
     w = df.pivot(index="ENDDATE", columns="COMPCODE", values=field)
     w = pd.DataFrame({code: w[comp] for comp in w.columns for code in _C2CODES.get(comp, [])},
                      index=w.index)
@@ -325,7 +397,9 @@ def _single_quarter(field: str, fname: str = "income_stmt_caihui.csv") -> pd.Dat
     q.loc[is_q1] = cum.loc[is_q1]                    # Q1 的累计即单季
     # 报告期不连续时（漏报一期）差分无意义，置 NaN
     yr = pd.Index(cum.index).str[:4].astype(int)
-    gap = pd.Series(cum.index, index=cum.index).shift(1).notna() & ~pd.Series(is_q1, index=cum.index)
+    # shift(4) = 去年同季 依赖报告期并集每年正好 4 个季末（2000 年起成立，1989–1999 缺行不影响 2005 起的窗口）
+    _cnt = pd.Series(yr[yr >= 2000]).value_counts()
+    assert (_cnt.drop(_cnt.index.max(), errors="ignore") == 4).all(), "报告期并集 2000 年起应每年 4 个季末"
     prev_yr = pd.Series(yr, index=cum.index).shift(1)
     q[~(pd.Series(is_q1, index=cum.index) | (prev_yr == yr))] = np.nan
     return q
@@ -355,22 +429,30 @@ def _sue(field: str, fname: str = "income_stmt_caihui.csv", window: int = 8) -> 
     """
     q = _single_quarter(field, fname)
     d = q - q.shift(4)                                # 同比变化（去季节性）
-    drift = d.rolling(window, min_periods=4).mean().shift(1)
-    sigma = d.rolling(window, min_periods=4).std().shift(1)
-    return ((d - drift) / sigma.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+    # 2026-12-11（核对 K7，JKP standardized_unexpected：char_macros.sas:372-387）：
+    #   ① 过去 8 期同比变化至少 7 期（JKP「__chg_n <= qtrs_min(=6) 则置空」）；原为 4 期
+    #   ② 历史长度门禁：距该股首个单季值 ≥ 12 个季度（≈ JKP count > 12 + 8×3 = 36 个月）
+    drift = d.rolling(window, min_periods=7).mean().shift(1)
+    sigma = d.rolling(window, min_periods=7).std().shift(1)
+    sue = ((d - drift) / sigma.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+    pos = np.arange(len(q), dtype=float)[:, None]
+    first = np.where(q.notna().any(), q.notna().to_numpy().argmax(axis=0), np.nan)[None, :]
+    return sue.where(pd.DataFrame(pos - first >= 12, index=q.index, columns=q.columns))
 
 
 def _consecutive_up(field: str, max_q: int = 8) -> pd.DataFrame:
     """连续同比增长的季度数（JKP `ni_inc8q`），上限 max_q。"""
     q = _single_quarter(field)
     up = (q > q.shift(4)).astype(float).where(q.notna() & q.shift(4).notna())
-    run = up.copy() * 0
-    acc = pd.Series(0.0, index=up.columns)
-    for i in range(len(up)):
-        row = up.iloc[i]
-        acc = np.where(row == 1, np.minimum(acc + 1, max_q), np.where(row == 0, 0, acc))
-        run.iloc[i] = acc
-    return run.where(up.notna())
+    # 2026-12-11（核对 K6，JKP accounting_chars.sas:864-878）：最近 max_q 期同比比较**全部非缺失**才出值，
+    # 值 = 从最新一期往回数的连续上升期数（遇 0 或缺失即止）。原实现跨缺口延续累计、且不要求 8 期齐全。
+    U = up.to_numpy()
+    run = np.zeros_like(U); acc = np.zeros(U.shape[1])
+    for i in range(len(U)):
+        acc = np.where(U[i] == 1, acc + 1, 0.0)          # 0 或缺失都重置
+        run[i] = np.minimum(acc, max_q)
+    full = up.notna().rolling(max_q, min_periods=max_q).sum() == max_q
+    return pd.DataFrame(run, index=up.index, columns=up.columns).where(full & up.notna())
 
 
 # ── 复合指标 ──────────────────────────────────────────────────────────────────
@@ -389,21 +471,23 @@ def _f_score() -> pd.DataFrame:
       杠杆/流动性 3 项：Δ长期负债率<0、Δ流动比率>0、未增发股本
       运营效率 2 项：Δ毛利率>0、Δ总资产周转>0
 
-    「未增发股本」用总股本（市值÷收盘价）判断——Choice 没有单列的总股本字段。
+    「未增发股本」用 Choice 总股本 `total_shares`（TOTALSHARE）判断：一年内增幅 ≤ 2% 视作未增发。
     """
+    # 2026-12-11（核对 K1 / S3-Q31）：ΔROA、Δ毛利率、Δ资产周转的比较基准改为「12 个月前当时可见的 TTM 指标」
+    # （月频 PIT 面板 shift(12)，不前视）。原实现拿本期 TTM 比上年同期**累计值**（Q1–Q3 只有 3–9 个月），
+    # 「周转上升」在 Q1 / 半年 / Q3 为真的比例达 99% / 97% / 89%。资产负债表项（长期负债率、流动比率）仍比上年同期时点值。
     ta, ta_p = _pit("TOTASSET"), _pit("TOTASSET", "py_same")
     roa   = _ttm("PARENETP") / ta
-    roa_p = _pit("PARENETP", "py_same").div(ta_p)          # 上年同期累计/上年资产，近似
+    roa_p = roa.shift(12)
     cfo   = _ttm("MANANETR") / ta
     ltd   = _z("LONGBORR") / ta
     ltd_p = _z("LONGBORR", "py_same") / ta_p
     cr    = _pit("TOTCURRASSET") / _pit("TOTALCURRLIAB")
     cr_p  = _pit("TOTCURRASSET", "py_same") / _pit("TOTALCURRLIAB", "py_same")
     gm    = (_ttm("BIZINCO") - _ttm("BIZCOST")) / _ttm("BIZINCO")
-    gm_p  = ((_pit("BIZINCO", "py_same") - _pit("BIZCOST", "py_same"))
-             / _pit("BIZINCO", "py_same"))
+    gm_p  = gm.shift(12)
     at    = _ttm("BIZINCO") / ta
-    at_p  = _pit("BIZINCO", "py_same") / ta_p
+    at_p  = at.shift(12)
 
     # 总股本直接读 Choice TOTALSHARE（2026-10-02 起；原为 MV ÷ close 绕回，见登记表）
     sh = load_data(["total_shares"])["total_shares"].resample("ME").last().reindex_like(ta)
@@ -412,7 +496,11 @@ def _f_score() -> pd.DataFrame:
     sig = [roa > 0, cfo > 0, roa > roa_p, cfo > roa,
            ltd < ltd_p, cr > cr_p, no_issue,
            gm > gm_p, at > at_p]
-    valid = roa.notna() & cfo.notna() & ta_p.notna()
+    # 完整有效样本（K1，review 修改意见）：九项的全部输入都非空才出值，缺失不再被静默记为 0 分
+    inputs = [roa, roa_p, cfo, ltd, ltd_p, cr, cr_p, sh, sh.shift(12), gm, gm_p, at, at_p]
+    valid = pd.DataFrame(True, index=ta.index, columns=ta.columns)
+    for x in inputs:
+        valid &= x.reindex_like(ta).replace([np.inf, -np.inf], np.nan).notna()
     return sum(x.astype(float) for x in sig).where(valid)
 
 
@@ -431,7 +519,10 @@ def _qmj_prof() -> pd.DataFrame:
         "acc": -(_ttm("PARENETP") - _ttm("MANANETR")) / ta,   # 应计越低越好，取负
     }
     zs = [_xs_z(v.replace([np.inf, -np.inf], np.nan)) for v in parts.values()]
-    return sum(zs) / len(zs)
+    # 2026-12-11（核对 K9）：按可用分项求均值（JKP 用 mean()）；原为 sum / 6，缺失分项被当成 0
+    num = sum(z.fillna(0) for z in zs)
+    cnt = sum(z.notna().astype(float) for z in zs)
+    return num / cnt.replace(0, np.nan)
 
 
 def _capex_abn() -> pd.DataFrame:
@@ -439,6 +530,11 @@ def _capex_abn() -> pd.DataFrame:
     异常资本支出：本期 capex/营收 相对过去三年均值的偏离。
     Titman-Wei-Xie(2004)：过度投资预示低回报。
     """
-    ci = _ttm("ACQUASSETCASH") / _ttm("BIZINCO")
-    base = ci.shift(12).rolling(24, min_periods=12).mean()   # 月频面板，12 期 ≈ 1 年
-    return ci / base.replace(0, np.nan) - 1
+    sale = _ttm("BIZINCO")
+    ci = _ttm("ACQUASSETCASH") / sale.where(sale > 0)        # 营收 ≤ 0 置空（JKP）
+    # 2026-12-11（核对 K4，JKP accounting_chars.sas:948-953）：过去三年 = 12 / 24 / 36 个月前三个值的均值，
+    # 三者都非空才出值。原实现为 shift(12).rolling(24) ≈ 过去 2 年的月度均值。
+    base = (ci.shift(12) + ci.shift(24) + ci.shift(36)) / 3
+    # 基线 ≤ 0 置空（核对 S3-A301，hub 12-12）：TTM 资本支出可因重述 / 科目调整为负，负基线会让比值符号翻转。
+    # JKP 原式（accounting_chars.sas:948-953）只对营收 ≤ 0 置空，这里是额外的异常值防护，不是 JKP 要求。
+    return ci / base.where(base > 0) - 1
