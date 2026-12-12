@@ -23,9 +23,10 @@ PARTS=${4:-AB}          # 只跑一部分：A / B / AB
 LOG=output/ml/compare_$(date +%m%d_%H%M)_g$G
 mkdir -p $LOG
 
-BASE=$(cat output/ml/base59_features.txt)
-# 不传 --features 时默认取全部缓存（现 116 个），B 必须显式固定为这 110 个
-B110=$(cat output/ml/b110_features_20261005.txt)
+# 2026-12-12（窗口规范 / 动量族 A / 改名）：A 59 → 58、B 110 → 109，旧清单留作历史对照
+BASE=$(cat output/ml/a_features_20261212.txt)
+# 不传 --features 时默认取全部启用因子的缓存（现 115 个），B 必须显式固定为这 109 个
+B110=$(cat output/ml/b_features_20261212.txt)
 # ⚠️ 必须用数组：zsh 不对未加引号的标量做词分割（bash 会），
 #    写成 ARGS="..." 再 $ARGS 会被当成单个参数整体传进去，argparse 全部报错。
 ARGS=(--full --jobs $JOBS --cooldown $COOL)

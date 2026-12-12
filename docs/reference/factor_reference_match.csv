@@ -1,0 +1,117 @@
+factor,batch,code,JKP,CZ,Qlib,米筐,论文,结论,差异与说明
+reversal_20,1,src/factors/microstructure.py:199,ret_1_0（market_chars.sas:19、:169，月收益）一致,STreversal 一致,"ROC20（loader.py:150，Ref(close,20)/close）一致（单调反向）",—,Jegadeesh (1990),符合（JKP / CZ / Qlib）,20 个交易日 vs 1 个自然月（A 股适配）
+momentum_12_1,1,src/factors/microstructure.py:238,ret_12_1（char_macros.sas:11；market_chars.sas:169 lag1/lag12−1）一致,Mom12m 一致,—,—,Jegadeesh-Titman (1993),符合（JKP / CZ）,
+turnover_20,1,src/factors/microstructure.py:305,turnover_126d（market_chars.sas:818，126 日均）窗口不同,ShareVol（3 个月）窗口不同,—,"VOL20 = MA(HSL, 20) 一致",Datar-Naik-Radcliffe (1998)（未核）,符合（米筐 VOL20）,20 日均流通股本换手率
+turnover_20_neutral,1,src/factors/microstructure.py:321,同 turnover_20 + 流通市值中性化，无对应,无,—,—,—,不符合,20 日窗口 + 中性化（自建派生）
+turnover_20_ff,1,src/factors/microstructure.py:344,同 turnover_20，分母自由流通股本,无,—,—,—,不符合,20 日窗口 + 自由流通口径（自建派生）
+turnover_20_ff_neutral,1,src/factors/microstructure.py:358,同上 + 中性化,无,—,—,—,不符合,自建派生
+amihud,1,src/factors/microstructure.py:446,ami_126d（market_chars.sas:604，6 个月、不滞后）窗口与滞后不同,Illiquidity（Illiquidity.py:43-54，12 个月）窗口不同,—,—,Amihud (2002)：上一年日均,不符合,3 个月窗口 + 再滞后 1 个月（adapted Amihud，M9 维持）
+amihud_neutral,1,src/factors/microstructure.py:468,同 amihud + 中性化,无,—,—,—,不符合,自建派生
+amihud_zero_adj,1,src/factors/microstructure.py:539,无,无,—,—,第二章 IREF 代码（未核原出处）,无参考,ln(ILLIQ)×(1+NT)，自建
+amihud_zero_adj_neutral,1,src/factors/microstructure.py:556,无,无,—,—,—,无参考,自建派生
+cs_spread,1,src/factors/microstructure.py:608,bidaskhl_21d（char_macros.sas:281，Corwin-Schultz 月度）一致,BidAskSpread（CS 法）一致,—,—,Corwin-Schultz (2012),符合（JKP / CZ）,"两日窗口 (t−1, t)；未做隔夜调整（A 股适配）"
+roll_spread,1,src/factors/microstructure.py:666,无,无,—,—,Roll (1984),符合（论文）,Cov ≥ 0 置空（文献多赋 0，M10 维持，注明）
+overnight_ret,1,src/factors/microstructure.py:752,无,无,—,—,Lou-Polk-Skouras (2019)（未核原文细节）,符合（论文）,月均隔夜收益
+volatility_30,1,src/factors/microstructure.py:785,rvol_21d（21 日）窗口不同,RealizedVol（当月）窗口不同,STD30 为价格标准差，不同,—,AHXZ (2006) 总波动（月度）,不符合,30 日窗口；与 rvol_21（JKP 一致）高度重复
+pb,2,src/factors/fundamental.py:100,be_me 的倒数（JKP 账面值为年报 / 季报合并）,BMq（季度账面）倒数一致,—,PB（未核）,FF (1992),符合（CZ BMq）,MRQ 账面 / 总股本×A 股价；PB≤0 置空
+bm,2,src/factors/fundamental.py:135,be_me（accounting_chars.sas:79）,BMq 一致（BM 为年报）,—,—,FF (1992),符合（CZ BMq）,−log(PB)，MRQ
+pe_ttm,2,src/factors/fundamental.py:171,ni_me（accounting_chars.sas:82）倒数；JKP 保留负值,EP（EP.py:59 分母为 6 个月滞后市值）不同,—,pe_ratio_ttm = market_cap_3 / 归母净利 TTM 一致,Basu (1977),符合（米筐 pe_ratio_ttm）,当期市值（总股本×A 股价）；≤0 置空
+pe1,2,src/factors/fundamental.py:200,ni_me 倒数,EP 分母 6 个月滞后市值，不同,—,pe_ratio_lyr = market_cap_3 / 归母净利 LYR 一致,Basu (1977),符合（米筐 pe_ratio_lyr）,聚源 PELYR，当期市值
+dividend_yield,2,src/factors/fundamental.py:239,div12m_me（market_chars.sas:7）一致,DivYieldAnn（Placebos/DivYieldAnn.py:90、99，滚动 12 个月）一致,—,—,Litzenberger-Ramaswamy (1979),符合（JKP / CZ）,滚动 12 个月按除息日
+ep_fwd_hist,2,src/factors/fundamental.py:607,无,无,—,—,—,无参考,聚源动态 PE（数据商定义）
+cfp_fwd_hist,2,src/factors/fundamental.py:617,无,无（cfp 为已实现）,—,—,—,无参考,聚源动态市现率
+ncfp_ttm,2,src/factors/fundamental.py:627,无,无,—,—,—,无参考,聚源 PCFSTTM
+pe_rev_cagr3y,2,src/factors/fundamental.py:637,无,无,—,—,—,无参考,聚源 PETTMToORRate
+dy_cal_lyr,2,src/factors/fundamental.py:658,—,DivYieldAnn（Placebos/DivYieldAnn.py:89-99）为滚动 12 个月，不同,—,—,—,不符合,上一日历年（聚源 DividendRatioLYR，数据商口径）；滚动 12 个月版即 dividend_yield
+ps_ttm,2,src/factors/fundamental.py:396,sale_me 倒数,SP 倒数一致,—,PS TTM（未核）,BMR (1996),符合（JKP / CZ）,TTM
+ev_ebitda,2,src/factors/fundamental.py:429,ebitda_mev（accounting_chars.sas:98）倒数,EntMult（EV/EBITDA）一致,—,—,Loughran-Wellman (2011),符合（CZ）,聚源 EV（H/B 各自股价）、EBITDA 年报
+est_pe_ftm,2,src/factors/fundamental.py:465,无,无（CZ 分析师类无预测 PE）,—,—,—,无参考,Choice 一致预期（数据商定义）
+est_peg,2,src/factors/fundamental.py:502,无,无,—,—,—,无参考,Choice 数据商定义
+ev2_neutral,2,src/factors/fundamental.py:545,无,无,—,—,—,无参考,log(EV) 对流通市值中性化，自建
+size,2,src/factors/fundamental.py:276,market_equity（market_chars.sas:120）,Size（log 市值）一致,—,—,Banz (1981),符合（CZ / JKP）,总股本含 H/B × A 股价
+size2,2,src/factors/fundamental.py:303,无（JKP 用总市值）,无,—,log(market_cap_2)（流通股本×A 股价）一致,—,符合（米筐 market_cap_2）,log 流通市值
+ivol,1,src/factors/microstructure.py:1395,ivol_ff3_21d（market_chars.sas:687，21 日）窗口不同,IdioVol3F（当月）窗口不同；IdioVolAHT 为 252 日 CAPM 残差,—,—,AHXZ (2006)（1 个月）,不符合,12 个月 FF3 残差；JKP / CZ / AHXZ 均为 1 个月
+ff3_betas,1,src/factors/microstructure.py:1413,无（JKP 只存 ivol_ff3）,无,—,—,FF (1993) 时间序列载荷（概念）,无参考,12 个月日度 FF3 回归的 β_mkt（自建）
+beta_smb,1,src/factors/microstructure.py:1427,无,无,—,—,FF (1993),无参考,自建
+beta_hml,1,src/factors/microstructure.py:1447,无,无,—,—,FF (1993),无参考,自建
+capm_beta,1,src/factors/microstructure.py:1207,beta_252d（main.sas:158，252 日、≥120）一致,Beta（60 个月月度）不同,—,FF3 beta（报告未核细节）,—,符合（JKP）,240 交易日 / ≥120（A 股适配）
+ps_gamma,1,src/factors/microstructure.py:970,无,无,—,—,Pastor-Stambaugh (2003) 式 (1),符合（论文）,月内 ≥10 日（原文 15，未核）
+ps_liq_beta,1,src/factors/microstructure.py:988,无,BetaLiquidityPS（60 个月、四因子含 PS 可交易因子）不同,—,—,PS (2003)（5 年、多因子，未核细节）,不符合,参照实现版：36 个月两因子、自算 L（M6/M7）
+ap_beta1,1,src/factors/microstructure.py:1190,无,Placebos/ZZ1_betaRR_betaCC_betaRC_betaCR_betaNet.py（60 个月、上限 30、betaNet 含 β1）不同,—,—,Acharya-Pedersen (2005) 组合级,不符合,参照实现版：个股级 36 个月、C3=60
+ap_beta2,1,src/factors/microstructure.py:1190,无,Placebos/ZZ1_betaRR_betaCC_betaRC_betaCR_betaNet.py（60 个月、上限 30、betaNet 含 β1）不同,—,—,AP (2005),不符合,同上
+ap_beta3,1,src/factors/microstructure.py:1190,无,Placebos/ZZ1_betaRR_betaCC_betaRC_betaCR_betaNet.py（60 个月、上限 30、betaNet 含 β1）不同,—,—,AP (2005),不符合,同上
+ap_beta4,1,src/factors/microstructure.py:1190,无,Placebos/ZZ1_betaRR_betaCC_betaRC_betaCR_betaNet.py（60 个月、上限 30、betaNet 含 β1）不同,—,—,AP (2005),不符合,同上
+ap_beta5,1,src/factors/microstructure.py:1190,无,Placebos/ZZ1_betaRR_betaCC_betaRC_betaCR_betaNet.py（60 个月、上限 30、betaNet 含 β1）不同,—,—,AP (2005),不符合,同上
+ret_2_1,4,src/factors/expansion.py:84,无（JKP 有 ret_2_0、ret_3_1，无 ret_2_1）,无,—,—,—,不符合,1 个月收益滞后 1 个月；可改为 JKP ret_2_0 或 ret_3_1（后者已有）
+ret_3_1,4,src/factors/expansion.py:89,ret_3_1（market_chars.sas:19、:169）一致,—,—,—,—,符合（JKP）,
+ret_6_1,4,src/factors/expansion.py:94,ret_6_1 一致,Mom6m 一致,—,—,JT (1993),符合（JKP / CZ）,
+ret_6_0,4,src/factors/expansion.py:99,ret_6_0 一致,—,—,—,—,符合（JKP）,
+ret_9_1,4,src/factors/expansion.py:104,ret_9_1 一致,—,—,—,—,符合（JKP）,
+ret_12_7,4,src/factors/expansion.py:109,ret_12_7 一致,IntMom（6 个月）不同,—,—,Novy-Marx (2012),符合（JKP）,
+ret_36_13,4,src/factors/expansion.py:114,ret_36_12（market_chars.sas:169，24 个月）不同,LRreversal（LRreversal.py:37-48，24 个月 t−36 ~ t−13）不同,—,—,De Bondt-Thaler (1985),不符合,现为 P_{t−13}/P_{t−36} − 1，只有 23 个月
+seasonality,4,src/factors/expansion.py:119,seas_6_10an（char_macros.sas:310-324）一致,—,—,—,Heston-Sadka (2008),符合（JKP）,P2 修后 lag 71…119、5 年齐全
+prc_high_252,4,src/factors/expansion.py:138,prc_highprc_252d（market_chars.sas:592）一致,High52 一致,MAX* 为 high 且窗口 ≤60，不同,—,George-Hwang (2004),符合（JKP / CZ）,收盘价最高（JKP 同）
+rvol_21,4,src/factors/expansion.py:169,rvol_21d（market_chars.sas:546，≥15 日）一致,RealizedVol 一致,STD 为价格标准差，不同,—,AHXZ (2006),符合（JKP / CZ）,原始收益（JKP 超额）；≥10 日（JKP 15）
+rvol_252,4,src/factors/expansion.py:174,rvol_252d（≥120）一致,—,—,—,—,符合（JKP）,P6 后 ≥120
+rmax1_21,4,src/factors/expansion.py:179,rmax1_21d（:563）一致,MaxRet 一致,—,—,BCW (2011),符合（JKP / CZ）,
+rmax5_21,4,src/factors/expansion.py:192,rmax5_21d（:563）一致,—,—,—,BCW (2011),符合（JKP）,
+skew_21,4,src/factors/expansion.py:261,rskew_21d（:577）一致,ReturnSkew 一致,—,—,—,符合（JKP / CZ）,P1 后逐窗口计算
+zero_trades_252,4,src/factors/expansion.py:277,zero_trades_252d（:790-804，换手秩打破平局）近似,zerotrade12M（额外滞后 1 个月）不同,—,—,Liu (2006),符合（论文 Liu 2006）,Liu LM 原式（JKP 用换手秩 /100）
+dolvol_126,4,src/factors/expansion.py:342,dolvol_126d（:830，均值）一致（取 log 单调）,DolVol（DolVol.py:37-42 滞后 2 个月单月）不同,—,—,BCS (1998),符合（JKP）,
+turn_std_21,4,src/factors/expansion.py:358,turnover_var_126d（:818，std/mean，126 日）窗口不同,std_turn（36 个月月度标准差）不同,VSTD 为成交量标准差，不同,—,CSA (2001),不符合,21 日变异系数（JKP 同公式、126 日）
+close_vwap_dev,4,src/factors/expansion.py:375,无,无,Alpha360 VWAP0（$vwap/$close，日度）同族,—,—,无参考,月均 close/vwap − 1（自建，Choice VWAP）
+amihud_vwap,4,src/factors/expansion.py:408,无,无,—,—,—,无参考,VWAP 口径 Amihud（自建）
+high_low_range,4,src/factors/expansion.py:436,无,无,KLEN（(high−low)/open，日度）同族,—,—,无参考,月均日内振幅（自建）
+age,4,src/factors/expansion.py:467,age（main.sas:183，上市月数）一致,FirmAge 一致,—,—,Jiang-Lee-Zhang (2005),符合（JKP / CZ）,log 上市交易日（单调等价）
+ep,4,src/factors/expansion.py:505,ni_me（保留负值）,EP 分母 6 个月滞后市值，不同,—,1 / pe_ratio_ttm（单调逆变换）一致,Basu (1977),符合（米筐）,1 / PE_TTM
+ep_lsy,4,src/factors/expansion.py:516,—,—,—,—,Liu-Stambaugh-Yuan (2019),符合（论文）,扣非 TTM、负值保留
+sp,4,src/factors/expansion.py:536,sale_me 一致,SP 一致,—,—,BMR (1996),符合（JKP / CZ）,
+pb_chg_12,4,src/factors/expansion.py:541,无,无,—,—,—,无参考,PB 12 个月变化率（自建）
+ni_be,3,src/factors/accounting.py:184,ni_be（accounting_chars.sas:729 ni_x/be_x）一致,RoE（RoE.py:31 ni / ceq）一致,—,ROE 摊薄 TTM 一致,Haugen-Baker (1996),符合（JKP / CZ / 米筐）,JKP 置空 be ≤ 0，现行未过滤（CZ 同现行）
+ni_at,3,src/factors/accounting.py:186,ni_at（accounting_chars.sas:725，TTM ni_x / 期末 at_x）一致,—,—,return_on_asset_net_profit_ttm 一致,Balakrishnan et al. (2010),符合（JKP ni_at / 米筐）,**名实不符**：TTM 版 = JKP ni_at，不是 niq_at；原名 niq_at（2026-12-12 改名）
+ope_be,3,src/factors/accounting.py:187,ope_be（:728）一致,OperProf（剔最小 1/3 市值）不同,—,—,FF (2015),符合（JKP）,营业利润为 A 股科目近似
+ebit_sale,3,src/factors/accounting.py:188,ebit_sale（:712）一致,—,—,—,Soliman (2008),符合（JKP）,EBIT = 利润总额 + 财务费用（近似）
+gp_at,3,src/factors/accounting.py:189,gp_at（:720）一致,GP 一致,—,毛利率同口径,Novy-Marx (2013),符合（JKP / CZ）,
+netmargin,3,src/factors/accounting.py:190,ni_sale（accounting_chars.sas:714-715）一致,PM（净利 / 营收）一致,—,—,Soliman (2008),符合（JKP / CZ）,TTM
+pi_nix,3,src/factors/accounting.py:191,pi_nix（accounting_chars.sas:971-973，pi ≤ 0 或 nix ≤ 0 置空）——现行缺双正过滤,Tax_q（Placebos/Tax_q.py:58-62，双正）,—,—,Lev-Nissim (2004),不符合,缺「分子分母同正」过滤，负负得正；加过滤即符合 JKP
+oaccruals_at,3,src/factors/accounting.py:200,oaccruals_at（:761）一致,Accruals（资产负债表法）不同,—,—,Sloan (1996),符合（JKP）,现金流法、期末总资产（K10 合并净利）
+oaccruals_ni,3,src/factors/accounting.py:203,oaccruals_ni（:762 oacc/|nix|）一致；taccruals_ni 另含净金融资产变化,PctAcc 一致,—,—,Hafzalla et al. (2011),符合（JKP oaccruals_ni / CZ PctAcc）,**名不副实**：实为百分比**经营**应计（JKP oaccruals_ni），非总应计；原名 taccruals_ni（2026-12-12 改名）
+ocf_at,3,src/factors/accounting.py:204,ocf_at（:974）一致,—,—,—,Ball et al. (2016),符合（JKP）,
+ocf_debt,3,src/factors/accounting.py:205,ocf_debt（:784 ocf/有息负债）口径不同,—,—,—,—,不符合,分母为总负债（同 debt_*，K8 记总负债口径）
+ocf_ni,3,src/factors/accounting.py:206,—,—,—,surplus_cash_protection_multiples_ttm 一致,—,符合（米筐）,分母归母净利（米筐为合并）
+at_gr1,3,src/factors/accounting.py:209,at_gr1（char_macros.sas:333 x/lag12−1）一致,AssetGrowth 一致,—,—,Cooper-Gulen-Schill (2008),符合（JKP / CZ）,
+be_gr1a,3,src/factors/accounting.py:210,be_gr1a（chg_to_assets :343）一致,ChEQ（增长率）不同,—,—,—,符合（JKP）,当期总资产分母（K11）
+sale_gr1,3,src/factors/accounting.py:211,sale_gr1（TTM / 年度 12 个月增长）不同,sgr（年度）,—,TTM 增长,LSV (1994),不符合,**累计同比**（Q1–Q3 累计对累计），JKP / 米筐为 TTM 同比
+ni_gr1,3,src/factors/accounting.py:212,无,—,—,net_profit_parent_company_growth_ratio_ttm（TTM）不同,—,不符合,累计同比 + 基期取绝对值；米筐为 TTM 同比
+inv_gr1a,3,src/factors/accounting.py:213,inv_gr1a（:16，chg_to_assets）一致,ChInv / InvGrowth（增长率）不同,—,—,Thomas-Zhang (2002),符合（JKP）,
+rec_gr1a,3,src/factors/accounting.py:214,rec_gr1a 一致,—,—,—,—,符合（JKP）,
+cash_gr1a,3,src/factors/accounting.py:215,cash_gr1a 一致,—,—,—,—,符合（JKP）,
+lt_gr1,3,src/factors/accounting.py:216,lt_gr1（accounting_chars.sas:10、:654、:663；char_macros.sas:333-335 lt/lag12 − 1）一致,—,—,—,—,符合（JKP lt_gr1）,**名实不符**：总负债增长 = JKP lt_gr1，不是 JKP debt_gr1（有息）；原名 debt_gr1（2026-12-12 改名）
+debtlt_gr1a,3,src/factors/accounting.py:217,debtlt_gr1a（:17）一致,—,—,—,—,符合（JKP）,长期借款
+tax_gr1a,3,src/factors/accounting.py:218,tax_gr1a（:21）一致,ChTax（季度）近似,—,—,Thomas-Zhang (2011),符合（JKP）,TTM 变化 / 当期总资产（K2）
+capx_gr1a,3,src/factors/accounting.py:219,capx_gr1a（:22）一致,—,—,—,—,符合（JKP）,TTM（K2）
+capx_at,3,src/factors/accounting.py:220,capx_at（:699 capx/at）一致,Investment（capx/营收）不同,—,—,—,符合（JKP）,TTM
+lev,3,src/factors/accounting.py:223,无（JKP 有 debt_at 等，口径有息）,BookLeverage（at/ceq）不同,—,debt_to_asset_ratio_ttm 一致,—,符合（米筐 LF）,期末值，对应米筐 LF 口径（LF 字段名按规则推断，待核）
+ca_cl,3,src/factors/accounting.py:224,ca_cl（:819）一致,currat（Placebos/ZZ1_currat_pchcurrat.py:76-77）一致,—,current_ratio_ttm 一致,—,符合（JKP / CZ / 米筐）,
+caliq_cl,3,src/factors/accounting.py:225,caliq_cl（:818）一致,quick 一致,—,—,—,符合（JKP / CZ）,存货缺失按 0（K5）
+cash_at,3,src/factors/accounting.py:226,cash_at（:850）一致,Cash 一致,—,—,Palazzo (2012),符合（JKP / CZ）,
+noa_at,3,src/factors/accounting.py:227,noa_at（:765 noa/lag12 at）一致,NOA 一致,—,—,Hirshleifer et al. (2004),符合（JKP / CZ）,有息负债只含短借 + 长借（简化，注明）
+sale_at,3,src/factors/accounting.py:232,at_turnover（:824 sale/年均 at）分母不同,AssetTurnover（平均）不同,—,total_asset_turnover（TTM 平均）不同,Soliman (2008),不符合,分母为**期末**总资产；JKP / CZ / 米筐均用平均
+inv_turnover,3,src/factors/accounting.py:233,inv_turnover（accounting_chars.sas:823 cogs / mean_year(invt)）一致,saleinv（营收 / 存货）分子不同,—,inventory_turnover_ttm（成本 / 平均存货）一致,—,符合（JKP inv_turnover / 米筐）,**名实不符**：分子为营业成本，= JKP inv_turnover；原名 sale_inv（2026-12-12 改名）
+sale_rec,3,src/factors/accounting.py:234,rec_turnover（accounting_chars.sas:825 sale / mean_year(rect)）一致,salerec（期末应收，年报）不同,—,应收周转率 TTM 一致,—,符合（JKP rec_turnover / 米筐）,平均应收
+rd_sale,3,src/factors/accounting.py:241,rd_sale（:838）一致,rd_sale（额外滞后 12 个月）不同,—,—,Chan-Lakonishok-Sougiannis (2001),符合（JKP）,2018 年后才单列研发
+rd_at,3,src/factors/accounting.py:242,rd_at（:700）一致,—,—,—,Li (2011),符合（JKP）,
+niq_su,3,src/factors/accounting.py:248,niq_su（standardized_unexpected char_macros.sas:372-387）一致,EarningsSurprise 近似,—,—,Foster (1977),符合（JKP）,8 期中 ≥7、历史 ≥12 季（K7）；首次披露值
+saleq_su,3,src/factors/accounting.py:249,saleq_su 一致,RevenueSurprise 近似,—,—,Jegadeesh-Livnat (2006),符合（JKP）,同上
+ni_inc8q,3,src/factors/accounting.py:250,ni_inc8q（:864-878）比较的是 TTM ni_x，不同,NumEarnIncrease（NumEarnIncrease.py:44-64，单季 ibq）近似（CZ 缺失视为增长）,—,—,Barth-Elliott-Finn (1999),符合（CZ NumEarnIncrease 近似 / 论文）,单季同比；要求 8 期齐全（取自 JKP）
+f_score,3,src/factors/accounting.py:253,f_score（:108）一致,PS（只留最高 BM 五分位）不同,—,—,Piotroski (2000),符合（JKP）,TTM 对 12 个月前 TTM；未增发阈值 2%（A 股适配）
+qmj_prof,3,src/factors/accounting.py:254,qmj_prof（char_macros.sas:65-73 z_ranks，秩 z）不同,—,—,—,Asness-Frazzini-Pedersen (2019) 秩 z,不符合,**普通 z**（JKP / AFP 为秩 z）；分项与均值规则一致
+capex_abn,3,src/factors/accounting.py:255,capex_abn（:948-953）一致,—,—,—,Titman-Wei-Xie (2004),符合（JKP）,另加基线 > 0 防护
+dsale_dinv,3,src/factors/accounting.py:260,dsale_dinv（:937，chg_to_exp）一致,GrSaleToGrInv 近似,—,—,Abarbanell-Bushee (1998),符合（JKP）,K3
+dsale_drec,3,src/factors/accounting.py:261,dsale_drec（:938）一致,—,—,—,Abarbanell-Bushee (1998),符合（JKP）,K3
+dsale_dsga,3,src/factors/accounting.py:262,dsale_dsga（:940）一致,GrSaleToGrOverhead 近似,—,—,Abarbanell-Bushee (1998),符合（JKP）,K3
+cfp,3,src/factors/accounting.py:267,ocf_me（:82）一致,cfp 一致,—,—,LSV (1994),符合（JKP / CZ）,TTM 经营现金流 / 总市值
+fcf_me,3,src/factors/accounting.py:268,fcf_me（:82）一致,—,—,—,—,符合（JKP）,
+debt_me,3,src/factors/accounting.py:271,debt_me（:104，有息负债）不同,Leverage（总负债 / 市值）一致,—,—,Bhandari (1988),符合（CZ Leverage）,总负债 / 市值（JKP 为有息）
+netdebt_me,3,src/factors/accounting.py:272,netdebt_me（有息 − 现金）不同,—,—,—,—,不符合,总负债 − 货币资金（K8 总负债口径）
+rd_me,3,src/factors/accounting.py:273,rd_me（:83）一致,RD 一致,—,—,CLS (2001),符合（JKP / CZ）,

@@ -144,7 +144,8 @@ FACTOR_DIRECTIONS = {
     "cs_spread":                 -1,   # IC < 0，翻转
     "roll_spread":               -1,   # IC < 0，翻转
     "overnight_ret":             +1,   # IC > 0，保持
-    "volatility_30":             -1,   # IC < 0，翻转
+    "volatility_30":             -1,   # IC < 0，翻转（2026-12-12 停用，合成池改用 rvol_21）
+    "rvol_21":                   -1,   # 先验 −1（AHXZ 2006 波动率）；2026-12-12 起替代 volatility_30 进合成池
     # 基本面（待回测后确认方向，暂按经济逻辑设定）
     "pb":                        -1,   # PB 越低 = 价值股，预期收益正向（低PB好）
     "bm":                        +1,   # B/M 越高 = 价值股，正向因子
@@ -214,7 +215,7 @@ COMBINE_FACTORS = {
         "roll_spread",          # ICIR -0.481 ★★★ Roll 价差
         "cs_spread",            # ICIR -0.438 ★★★ CS 价差
         "amihud",               # ICIR +0.380 ★★★ Amihud 非流动性（无中性化）
-        "volatility_30",        # ICIR -0.377 ★★  短期波动率
+        "rvol_21",              # 短期波动率（20 日，JKP rvol_21d）；2026-12-12 替代 volatility_30（两者高度重复，用户定）
         "overnight_ret",        # ICIR +0.219 ★   隔夜收益率（弱但独立信号）
     ],
     # ── 基本面（3个）────────────────────────────────────────────────────────
@@ -240,14 +241,14 @@ FACTOR_FLAGS = {
     "turnover_20_neutral":       True,   # 换手率（20日均，流通市值中性化）
     "turnover_20_ff":            True,    # 自由流通换手率（聚源，20日均，无中性化）
     "turnover_20_ff_neutral":    True,    # 自由流通换手率（聚源，20日均，流通市值中性化）
-    "amihud":                    True,    # Amihud 非流动性（3月滚动，成交额口径，无中性化）
-    "amihud_neutral":            True,   # Amihud 非流动性（3月滚动，流通市值中性化）
+    "amihud":                    True,    # Amihud 非流动性（120 日不滞后，JKP ami_126d；2026-12-12 起）
+    "amihud_neutral":            True,   # Amihud 非流动性（120 日不滞后，流通市值中性化）
     "amihud_zero_adj":           True,    # Amihud 零交易日调整版（log+NT修正，无中性化）
     "amihud_zero_adj_neutral":   True,   # Amihud 零交易日调整版（流通市值中性化）
     "cs_spread":                 True,    # Corwin-Schultz 高低价价差
     "roll_spread":               True,    # Roll 价差
-    "overnight_ret":             True,    # 隔夜收益率（月均）
-    "volatility_30":             True,    # 短期波动率（30日）
+    "overnight_ret":             True,    # 隔夜收益率（20 日滚动均值、≥ 15 日；2026-12-12 起）
+    "volatility_30":             False,   # 短期波动率（30日）——2026-12-12 停用（与 rvol_21 重复，合成池改用 rvol_21）
 
     # ── 基本面因子（活跃，可直接计算）──────────────────────────────────────
     "pb":                        True,   # 市净率（聚源 PB，MRQ 净资产；PB ≤ 0 置空；无中性化）
@@ -293,13 +294,16 @@ FACTOR_FLAGS = {
     # 为 ML 面板准备特征宽度。入选标准：GKX/JKP 有清晰构建方法 + Choice
     # 现有字段可构建 + **不做估值反推**（财报数据优先，没有就不做）。
     # 动量 / 反转族
-    "ret_2_1":                   True,
+    "ret_2_1":                   False,   # 2026-12-12 停用（无参考；动量族按 JKP 153 选 A）
     "ret_3_1":                   True,
     "ret_6_1":                   True,
-    "ret_6_0":                   True,
+    "ret_6_0":                   False,   # 2026-12-12 停用（不在 JKP 153）
     "ret_9_1":                   True,
     "ret_12_7":                  True,
-    "ret_36_13":                 True,   # 长期反转
+    "ret_36_13":                 False,   # 2026-12-12 停用，长期反转改用 ret_60_12
+    "ret_60_12":                 True,    # 长期反转 JKP ret_60_12（2026-12-12 新增）
+    "resff3_12_1":               True,    # FF3 残差动量 JKP resff3_12_1（2026-12-12 新增）
+    "resff3_6_1":                True,    # FF3 残差动量 JKP resff3_6_1（2026-12-12 新增）
     "seasonality":               True,   # 季节性动量（6~10年同月）
     "prc_high_252":              True,   # 52周高点接近度
     # 波动 / 极值族
@@ -330,14 +334,14 @@ FACTOR_FLAGS = {
     # ── ★ 2026-10-03 会计因子（src/factors/accounting.py，48 个，财汇 PIT 报表）──
     # 对标 JKP 命名；38 个做「市值+行业」中性化（行业 = 聚源申万一级，时点），其余见 SPECS
     "ni_be":                     True,
-    "niq_at":                    True,
+    "ni_at":                    True,
     "ope_be":                    True,
     "ebit_sale":                 True,
     "gp_at":                     True,
     "netmargin":                 True,
     "pi_nix":                    True,
     "oaccruals_at":              True,
-    "taccruals_ni":              True,
+    "oaccruals_ni":              True,
     "ocf_at":                    True,
     "ocf_debt":                  True,
     "ocf_ni":                    True,
@@ -348,7 +352,7 @@ FACTOR_FLAGS = {
     "inv_gr1a":                  True,
     "rec_gr1a":                  True,
     "cash_gr1a":                 True,
-    "debt_gr1":                  True,
+    "lt_gr1":                  True,
     "debtlt_gr1a":               True,
     "tax_gr1a":                  True,
     "capx_gr1a":                 True,
@@ -359,7 +363,7 @@ FACTOR_FLAGS = {
     "cash_at":                   True,
     "noa_at":                    True,
     "sale_at":                   True,
-    "sale_inv":                  True,
+    "inv_turnover":                  True,
     "sale_rec":                  True,
     "rd_sale":                   True,
     "rd_at":                     True,
@@ -522,7 +526,7 @@ def _get_factor_func(factor_name: str):
     from src.factors import expansion
     for _name in (
         "ret_2_1", "ret_3_1", "ret_6_1", "ret_6_0", "ret_9_1", "ret_12_7",
-        "ret_36_13", "seasonality", "prc_high_252",
+        "ret_36_13", "ret_60_12", "resff3_12_1", "resff3_6_1", "seasonality", "prc_high_252",
         "rvol_21", "rvol_252", "rmax1_21", "rmax5_21", "skew_21",
         "zero_trades_252", "dolvol_126", "turn_std_21",
         "close_vwap_dev", "amihud_vwap", "high_low_range",

@@ -1137,13 +1137,13 @@ LS 年化 **0.2415**、夏普 **1.3494**、最大回撤 **-0.3448**、胜率 **0
 - `capex_abn`：过去三年 = 12 / 24 / 36 个月前三点均值（原约 2 年月度均值）。
 - `ni_inc8q`：最近 8 期同比比较全部非缺失才出值，缺口处重置（原跨缺口累计）。
 - `niq_su` / `saleq_su`：过去 8 期至少 7 期 + 距首个单季值 ≥ 12 个季度（≈ JKP 36 个月门禁；原 4 期）。
-- `caliq_cl`：存货缺失按 0。`taccruals_ni`：分母 |TTM 净利|（JKP / Hafzalla 2011）。`noa_at`：分母为滞后一年总资产（JKP）。`oaccruals_at`：分子用合并净利。`qmj_prof`：按可用分项求均值（原缺项按 0）。
+- `caliq_cl`：存货缺失按 0。`oaccruals_ni`：分母 |TTM 净利|（JKP / Hafzalla 2011）。`noa_at`：分母为滞后一年总资产（JKP）。`oaccruals_at`：分子用合并净利。`qmj_prof`：按可用分项求均值（原缺项按 0）。
 - `_gr1a` 系列（`be_gr1a`、`inv_gr1a`、`rec_gr1a`、`cash_gr1a`、`debtlt_gr1a`）：分母由平均总资产改为**当期**总资产（JKP `chg_to_assets`）；稀疏科目只在该期报表存在时补 0。
 
 **与 JKP 同名但口径不同（保留，K8）**
-- `niq_at`：**TTM 版**（TTM 净利 / 当期总资产），不是 JKP 的单季净利 / 上季总资产。
-- `debt_me` / `netdebt_me` / `debt_gr1`：**总负债**口径，不是 JKP 的有息负债（PIT 只有短借、长借，应付债券等未入库）。
-- `taccruals_ni` 分子为「净利 − 经营现金流」简化式（JKP 另含净金融资产变化）。
+- `ni_at`（原名 `niq_at`）：TTM 净利 / 当期总资产 = JKP `ni_at`；JKP `niq_at` 是单季净利 / 上季总资产，故 2026-12-12 改名。
+- `debt_me` / `netdebt_me`：**总负债**口径，不是 JKP 的有息负债（PIT 只有短借、长借，应付债券等未入库）。`lt_gr1`（原名 `debt_gr1`）是总负债增长 = JKP `lt_gr1`，不是 JKP `debt_gr1`（有息负债增长），故改名。
+- `oaccruals_ni`（原名 `taccruals_ni`）：(净利 − 经营现金流) / |净利| = JKP `oaccruals_ni`（`accounting_chars.sas:762`）；JKP `taccruals_ni`（`:764`）另含净金融资产变化，与本式不同，故改名。
 
 **行业中性化（K12）**：申万一级时点；2014-01 申万改版，旧「金融服务 440000」拆为银行 480000 / 非银 490000，其他若干行业代码也断档，行业哑变量构成有结构断点。`SPECS` 因子用 log 流通市值、`SPECS_MV`（`*_me`、`cfp`、`fcf_me`）用 log Choice 总市值中性化。
 
@@ -1154,6 +1154,91 @@ LS 年化 **0.2415**、夏普 **1.3494**、最大回撤 **-0.3448**、胜率 **0
 **早期覆盖缺口（S3-A304）——已补（2026-12-12）**：原 PIT 面板起于 2006-12-31，用 12 / 24 / 36 个月前值的因子在 2007 起开头整段为空（`f_score`、`tax_gr1a`、`capx_gr1a` 空 11 个月；`dsale_*` 空 23 个月；`capex_abn` 空 35 个月）。Database 已把 PIT 起点前移到 **2003-12-31** 重建（2006-12-31 起逐位不变），7 个因子现均从 **2007-01** 起有值；组建池（g 关）有值率（年度等权均值，即各月有值率的简单平均）2007 年 51%（`capex_abn`）~ 81%，2008–2010 年 59%–77%，2011–2026 年均值 76%–91%。其余 41 个会计因子 2007 起逐位不变。
 
 **口径记录（S3-A306，不改）**：`_chg_to_exp` 按 JKP 只要求基线 > 0，当期值 ≤ 0（如 TTM 销售费用为负，约 0.4%）不另过滤；`ACQUASSETCASH` 在 `capx_gr1a` 用缺失补 0 的 TTM，在 `capx_at` / `capex_abn` / `fcf_me` 不补 0（两者不一致的格约 0.64%）。`capex_abn` 另对三年基线 ≤ 0 置空（S3-A301，异常值防护，非 JKP 要求；现行口径组建池 1,082 格，0.21%）。
+
+## 2026-12-12 窗口规范 + 参考对齐 + 动量族 + 改名（用户 12-12 定；方案 `docs/【核对】阶段3-因子.md` 第七节）
+
+本节优先于上文各因子小节里的旧窗口 / 门槛描述。
+
+### 一、窗口规范（B-柔性）
+
+| 等级 | 长度（交易日） | 最少有效观测 | 依据 |
+|---|---|---|---|
+| 1 个月 | 20 | 15 | JKP `main.sas:154`（1 个月 ≥ 15）；A 股月均 20.2 个交易日 |
+| 3 个月 | 60 | 45 | 按 75% 推算（JKP 无 3 个月窗口） |
+| 6 个月 | 120 | 60 | JKP `main.sas:156` |
+| 12 个月 | 240 | 120 | JKP `main.sas:158`；A 股年均 243 个交易日 |
+
+- 常量集中在 `settings.py`：`WIN_1M / WIN_3M / WIN_6M / WIN_12M`、`MIN_OBS_1M / …`、例外 `REVERSAL_END_MIN_OBS`、`CS_SPREAD_MIN_EST`。
+- **终点**：当月最后交易日（`to_monthly(..., "eom")`）；该日不够门槛即为空，**不再回退到月内更早日**（原 `"last"` 逐列回退）。
+- **例外**：`reversal_20` 两端价格各自 20 日窗口有效 ≥ 10；`cs_spread` 两日估计 ≥ 11（JKP `char_macros.sas:284`）；`roll_spread` 有效收益 ≥ 15（配对 ≥ 14）。
+- **键名不改**：`rvol_21`、`rmax1_21`、`rmax5_21`、`skew_21` 现为 20 日，`turn_std_21` 现为 120 日（第 2 步）；`rvol_252`、`prc_high_252`、`zero_trades_252` 现为 240 日；`dolvol_126` 现为 120 日。
+
+| 因子 | 原窗口 | 现窗口 |
+|---|---|---|
+| `reversal_20` | 20 日、两端 ≥ 10、月末回退 | 同左，终点当月最后交易日 |
+| `turnover_20` 族 4 个 | 20 日 ≥ 10 | 20 日 ≥ 15 |
+| `amihud_zero_adj(_neutral)` | 当月、≥ 10；NT = 当月停牌占比 | 20 日 ≥ 15；NT 用同一 20 日窗口 |
+| `cs_spread` | 当月均值、≥ 10 | 20 日、≥ 11 个估计 |
+| `roll_spread` | 当月、配对 ≥ 9 | 20 日、有效收益 ≥ 15 |
+| `overnight_ret` | 当月均值、无门槛 | 20 日 ≥ 15 |
+| `ps_gamma` | 当月回归、≥ 10 | 20 日回归、≥ 15（`ps_liq_beta` 用的 γ 随之改变） |
+| `ff3_betas` / `beta_smb` / `beta_hml` | 12 个日历月、市场日 ≥ 200 | 240 交易日、个股 ≥ 120 |
+| `rvol_21` / `rmax1_21` / `rmax5_21` / `skew_21` | 21 日 ≥ 10 | 20 日 ≥ 15 |
+| `rvol_252` / `prc_high_252` / `zero_trades_252` | 252 日 ≥ 120 | 240 日 ≥ 120 |
+| `dolvol_126` | 126 日 ≥ 60 | 120 日 ≥ 60 |
+| `close_vwap_dev` / `amihud_vwap` / `high_low_range` | 当月、≥ 10 | 20 日 ≥ 15 |
+| `capm_beta` | 240 日 ≥ 120 | 不变（改为引用常量） |
+
+验证（`output/ref_window_impl/verify_step1.py`、`verify_step1_fix.py`）：25 个因子 × 3 只股票 × 3 个月（2015-08、15 日短月 2024-02、14 日短月 2026-02，含停牌股）独立手算 216 项全部一致。
+预期影响：1 个月窗口 ≥ 15 使 2015-07 组建池约 5.9% 置空（有值率 94.07%）；`ps_gamma` 2015-07 有值率 75.5%（20 日内连续成交配对不足 15）；
+`roll_spread` 2015-07 / 08 有值率 9% / 2.5%（暴跌期日收益正自相关、协方差 ≥ 0 置空，旧口径当月也只有 6.8% / 6.2%）。
+
+### 二、定义对齐（第 2 步）
+
+| 因子 | 原定义 | 现定义 | 依据 |
+|---|---|---|---|
+| `amihud` / `amihud_neutral` | 3 个日历月 ≥ 10 日、再滞后 1 个月 | **120 交易日 ≥ 60、不滞后**，当月最后交易日 | JKP `ami_126d`（`market_chars.sas:601-607`）；推翻 M9 |
+| `volatility_30` | 30 日 ≥ 10 | **停用**（`FACTOR_FLAGS` 关闭），合成池改用 `rvol_21`（20 日 ≥ 15） | JKP `rvol_21d`；两者高度重复 |
+| `ivol` | 12 个月 FF3 回归（与三 β 共用），√(SSE/(n−4))·√252 | **20 交易日 FF3 回归、≥ 15**，√(SSE/(n−3))·√252；与 240 日三 β 拆成两次回归 | JKP `ivol_ff3_21d`（`market_chars.sas:687`）/ AHXZ (2006) |
+| `turn_std_21` | 21 日变异系数 | **120 交易日 ≥ 60** 变异系数（键名不改） | JKP `turnover_var_126d`（`market_chars.sas:818`） |
+| `qmj_prof` | 六项普通 z 均值 | 六项**秩 z**（并列平均秩）均值，再取一次秩 z | JKP `z_ranks`（`char_macros.sas:65-130`）；推翻 K9 |
+| `sale_gr1` | 累计同比（cur / py_same） | **TTM 同比**，基期 ≤ 0 置空 | JKP `sale_gr1`（`char_macros.sas:333-335`） |
+| `ni_gr1` | 累计同比 | **TTM 同比**，基期取绝对值 | 米筐 `net_profit_growth_ratio_ttm` |
+| `sale_at` | 营收 TTM / 期末总资产 | / **平均**总资产 | JKP `at_turnover`（`accounting_chars.sas:824`） |
+| `pi_nix` | 无符号过滤 | 利润总额 TTM 与净利 TTM **都 > 0** 才出值 | JKP `accounting_chars.sas:971-973`；CZ `Tax_q.py:58-62` |
+
+TTM 同比的基期取月频 PIT 面板 `shift(12)`（12 个月前当时可见的 TTM，同 `_chg_at_ttm`，不前视）。
+`qmj_prof` 与 JKP 的差别：截面为 PIT 面板全部股票（JKP 为当月有收益、有市值的普通股），未设截面最少股票数。
+
+### 三、动量 / 反转族（第 3 步，选项 A：与 JKP 153 个特征一致）
+
+| JKP 名 | 本项目 | 定义 | 状态 |
+|---|---|---|---|
+| `ret_1_0` | `reversal_20` | 20 交易日收益（JKP 为日历月） | 保留 |
+| `ret_3_1` / `ret_6_1` / `ret_9_1` / `ret_12_7` | 同名 | 月末价 P_{t−k} / P_{t−j} − 1 | 保留 |
+| `ret_12_1` | `momentum_12_1` | 同上 | 保留 |
+| `ret_60_12` | `ret_60_12` | P_{t−12} / P_{t−60} − 1（JKP `market_chars.sas:164-169`）；2010 年起才有值 | **新增** |
+| `resff3_12_1` / `resff3_6_1` | 同名 | 月超额收益（剔除 0 收益月、截面 0.1% / 99.9% 缩尾）对月度 FF3 做 36 个月回归（个股 ≥ 24），取 t−11 ~ t−1 月（6_1 为 t−5 ~ t−1）样本内残差的 mean / std（JKP `market_chars.sas:273-353`，`main.sas:139`）；月度 FF3 用 `factors/ff3_monthly.csv`（SMB / HML 2006-07 起，2008 年中起有值） | **新增** |
+| — | `ret_2_1` | 无任何参考 | **停用** |
+| （代码有、153 无） | `ret_6_0`、`ret_36_13` | `ret_36_13` 只有 23 个月 | **停用**，长期反转改用 `ret_60_12` |
+
+停用 = `FACTOR_FLAGS` 关闭、函数保留。ML 特征清单：A 59 → **58**（`output/ml/a_features_20261212.txt`）、B 110 → **109**（`b_features_20261212.txt`）＝ 去掉 `volatility_30`、`ret_2_1`、`ret_6_0`、`ret_36_13`，加入 `ret_60_12`、`resff3_12_1`、`resff3_6_1`；
+`src/ml/dataset.list_cached_factors`（不传 `--features` 时的默认特征）改为只取启用因子，避免停用因子的旧缓存被读入。
+
+### 四、改名 4 个（第 4 步；公式不变，只改键名，与 JKP 名实一致）
+
+| 新名 | 原名 | 定义 | JKP 出处 |
+|---|---|---|---|
+| `oaccruals_ni` | `taccruals_ni` | (净利 TTM − 经营现金流 TTM) / \|净利 TTM\| | `accounting_chars.sas:762`（JKP `taccruals_ni` 是总应计，不同） |
+| `lt_gr1` | `debt_gr1` | 总负债同比 | `accounting_chars.sas:10、654、663`；`char_macros.sas:333-335`（JKP `debt_gr1` 是有息负债） |
+| `ni_at` | `niq_at` | 净利 TTM / 当期总资产 | `accounting_chars.sas:725`（JKP `niq_at` 是单季口径） |
+| `inv_turnover` | `sale_inv` | 营业成本 TTM / 平均存货 | `accounting_chars.sas:823` |
+
+旧名缓存（`output/cache/taccruals_ni.csv` 等）不再被读取（`list_cached_factors` 只取启用因子），新名在阶段 8 首次计算；
+旧的分析产物（`docs/reference/feature_corr_xs_spearman.csv`、`feature_clusters.csv`、`docs/【梳理】因子清单.csv`、`output/ml/` 历史结果、`b110_features_20261005.txt`）保留原名不改。
+
+
+
 
 ## 参考文献
 

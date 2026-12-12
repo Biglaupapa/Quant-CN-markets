@@ -5,14 +5,14 @@ turnover_20,False,-1,全样本实证（看了 IC 后设定）,-1,文献,Datar-Na
 turnover_20_neutral,True,-1,经济先验（注释写待验证 / 回填）,-1,文献,同 turnover_20,-0.1058,-0.0945,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 turnover_20_ff,False,-1,经济先验（注释写待验证 / 回填）,-1,文献,同 turnover_20,-0.0874,-0.0947,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 turnover_20_ff_neutral,False,-1,经济先验,-1,文献,同 turnover_20,-0.1056,-0.0988,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-amihud,True,1,全样本实证（看了 IC 后设定）,1,文献,Amihud (2002),0.055,0.0225,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-amihud_neutral,False,1,经济先验（注释写待验证 / 回填）,1,文献,Amihud (2002),0.0205,0.0127,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
+amihud,True,1,全样本实证（看了 IC 后设定）,1,文献,Amihud (2002),0.055,0.0225,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,2026-12-12 起 120 日不滞后（JKP ami_126d），实证 IC 为旧口径，阶段 8 刷新
+amihud_neutral,False,1,经济先验（注释写待验证 / 回填）,1,文献,Amihud (2002),0.0205,0.0127,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,同 amihud（120 日不滞后），实证 IC 阶段 8 刷新
 amihud_zero_adj,False,1,全样本实证（看了 IC 后设定）,1,文献,Amihud (2002) 同族,0.0488,0.0277,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 amihud_zero_adj_neutral,False,1,经济先验（注释写待验证 / 回填）,1,文献,Amihud (2002) 同族,0.0279,0.0287,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 cs_spread,True,-1,全样本实证（看了 IC 后设定）,1,文献（有争议）,Corwin-Schultz (2012) 价差 = 流动性成本，经典流动性溢价（Amihud-Mendelson 1986）为正；A 股实证为负（高低价价差近似波动率）,-0.0622,-0.0621,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,方向表与先验不一致
 roll_spread,True,-1,全样本实证（看了 IC 后设定）,1,文献（有争议）,Roll (1984)，同 cs_spread,-0.0572,-0.0569,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,方向表与先验不一致
 overnight_ret,True,1,全样本实证（看了 IC 后设定）,,无明确先验,Lou-Polk-Skouras (2019) 只说隔夜收益自身持续，对总收益方向无定论,0.0241,0.0267,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-volatility_30,True,-1,全样本实证（看了 IC 后设定）,-1,文献,Ang-Hodrick-Xing-Zhang (2006),-0.0744,-0.0762,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
+volatility_30,False,-1,全样本实证（看了 IC 后设定）,-1,文献,Ang-Hodrick-Xing-Zhang (2006),-0.0744,-0.0762,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,2026-12-12 停用（FACTOR_FLAGS 关闭），合成池改用 rvol_21。
 pb,False,-1,经济先验,-1,文献,Fama-French (1992)；LSY,-0.0541,-0.0503,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 bm,True,1,经济先验,1,文献,Fama-French (1992)；LSY,0.0549,0.0508,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 pe_ttm,False,-1,经济先验,-1,文献,Basu (1977)；LSY EP,-0.0316,-0.0462,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
@@ -30,7 +30,7 @@ est_peg,False,1,全样本实证（看了 IC 后设定，仅作敏感性；先验
 ev2_neutral,False,-1,经济先验（注释写待验证 / 回填）,-1,经济,同规模下 EV 越低越便宜,-0.032,-0.0171,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 size,True,-1,经济先验,-1,文献,Banz (1981)；LSY,-0.0613,-0.0204,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
 size2,False,-1,经济先验（注释写待验证 / 回填）,-1,文献,Banz (1981)；LSY,-0.0485,-0.0107,2007-01 ~ 2026-09 月度 IC 均值（g 关：output/A/stats；g 开：output/rerun_1005b/g_on/A/stats，后者无 10-10 新增 5 个聚源因子）,
-ivol,False,,,-1,文献,Ang-Hodrick-Xing-Zhang (2006) 特质波动率之谜,-0.0698,-0.0719,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
+ivol,False,,,-1,文献,Ang-Hodrick-Xing-Zhang (2006) 特质波动率之谜,-0.0698,-0.0719,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。；2026-12-12 起 FF3 残差 20 日（JKP ivol_ff3_21d），实证 IC 为 12 个月旧口径，阶段 8 刷新
 ff3_betas,False,,,1,文献（有争议）,同 capm_beta（FF3 回归的市场 β）,-0.0101,-0.0093,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
 beta_smb,False,,,1,文献（有争议）,Fama-French (1993) 载荷定价为 +1；Daniel-Titman (1997) 认为特征而非载荷定价,0.0124,-0.0131,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
 beta_hml,False,,,1,文献（有争议）,同 beta_smb,0.0059,-0.0012,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。2026-12-11 起日收益丢弃停牌日与复牌首日（核对 M1）。
@@ -42,23 +42,23 @@ ap_beta2,False,,,1,文献,Acharya-Pedersen (2005)：β2（流动性共动）正�
 ap_beta3,False,,,-1,文献,Acharya-Pedersen (2005)：β3（收益对市场流动性）负价,-0.0091,-0.0055,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
 ap_beta4,False,,,-1,文献,Acharya-Pedersen (2005)：β4（流动性对市场收益）负价,-0.0159,-0.0015,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
 ap_beta5,False,,,1,文献,Acharya-Pedersen (2005)：净流动性 β 正价,0.0269,0.009,,不在合成池、不在 main.FACTOR_DIRECTIONS，无方向表方向（table_direction 空）；先验 2026-12-11 阶段 3 第 2 批补，原文本轮未重读。参照实现版（非 AP 原文复现），见核对 §1.8。
-ret_2_1,False,,,-1,文献,Jegadeesh (1990) 短期反转,-0.0266,-0.0252,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
+ret_2_1,False,,,-1,文献,Jegadeesh (1990) 短期反转,-0.0266,-0.0252,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；2026-12-12 停用（FACTOR_FLAGS 关闭，动量族按 JKP 153 选 A）
 ret_3_1,False,,,1,文献（有争议）,Jegadeesh-Titman (1993) 动量 +；A 股文献多为反转,-0.0287,-0.029,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反
 ret_6_1,False,,,1,文献（有争议）,Jegadeesh-Titman (1993) 6-1 动量；A 股文献多为反转,-0.0229,-0.0177,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反
-ret_6_0,False,,,1,文献（有争议）,同 ret_6_1，但含最近 1 月（短期反转成分）,-0.0565,-0.047,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反
+ret_6_0,False,,,1,文献（有争议）,同 ret_6_1，但含最近 1 月（短期反转成分）,-0.0565,-0.047,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反；2026-12-12 停用（FACTOR_FLAGS 关闭，动量族按 JKP 153 选 A）
 ret_9_1,False,,,1,文献（有争议）,Jegadeesh-Titman (1993)；A 股文献多为反转,-0.0207,-0.0132,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反
 ret_12_7,False,,,1,文献（有争议）,Novy-Marx (2012) 中段动量；A 股文献多为失效,0.0065,0.0114,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
-ret_36_13,False,,,-1,文献,De Bondt-Thaler (1985) 长期反转,-0.0217,-0.0153,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
+ret_36_13,False,,,-1,文献,De Bondt-Thaler (1985) 长期反转,-0.0217,-0.0153,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；2026-12-12 停用（FACTOR_FLAGS 关闭，动量族按 JKP 153 选 A）
 seasonality,False,,,1,文献,Heston-Sadka (2008) 同月季节性（JKP seas_6_10an）,-0.0002,0.0012,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反
 prc_high_252,False,,,1,文献（有争议）,George-Hwang (2004) 52 周高点；A 股实证相反,-0.0261,-0.0161,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；实证 IC 与先验符号相反
-rvol_21,False,,,-1,文献,Ang-Hodrick-Xing-Zhang (2006) 波动率,-0.0751,-0.076,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
+rvol_21,True,-1,文献先验,-1,文献,Ang-Hodrick-Xing-Zhang (2006) 波动率,-0.0751,-0.076,,2026-12-12 起替代 volatility_30 进合成池（main.FACTOR_DIRECTIONS −1，按先验）；窗口 20 日 ≥ 15；实证 IC 为 21 日旧口径，阶段 8 刷新
 rvol_252,False,,,-1,文献,同 rvol_21,-0.0582,-0.0649,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 rmax1_21,False,,,-1,文献,Bali-Cakici-Whitelaw (2011) MAX 效应,-0.0788,-0.0753,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 rmax5_21,False,,,-1,文献,同 rmax1_21,-0.0866,-0.0831,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 skew_21,False,,,-1,文献,Amaya-Christoffersen-Jacobs-Vasquez (2015) 已实现偏度；Boyer-Mitton-Vorkink (2010),-0.0347,-0.0211,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 zero_trades_252,False,,,1,文献,Liu (2006) 流动性溢价,0.0159,0.0219,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 dolvol_126,False,,,-1,文献,Brennan-Chordia-Subrahmanyam (1998) 成交额,-0.0812,-0.0558,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
-turn_std_21,False,,,-1,文献,Chordia-Subrahmanyam-Anshuman (2001) 换手率波动（原文为 −，与直觉相反）,-0.0486,-0.0462,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
+turn_std_21,False,,,-1,文献,Chordia-Subrahmanyam-Anshuman (2001) 换手率波动（原文为 −，与直觉相反）,-0.0486,-0.0462,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读；2026-12-12 起 120 日（JKP turnover_var_126d），实证 IC 阶段 8 刷新
 close_vwap_dev,False,,,,无明确先验,自建（日内资金流向代理），无文献,-0.0463,-0.0443,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 amihud_vwap,False,,,1,文献,Amihud (2002) 同族（VWAP 口径，自建）,0.0819,0.0513,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 high_low_range,False,,,,无明确先验,振幅兼含波动（−）与流动性成本（+）两种解释,-0.0792,-0.0798,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
@@ -68,26 +68,26 @@ ep_lsy,False,,,1,文献,Liu-Stambaugh-Yuan (2019) EP（扣非 TTM）,0.0316,0.05
 sp,False,,,1,文献,Barbee-Mukherji-Raines (1996) S/P,0.0345,0.0346,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 pb_chg_12,False,,,,无明确先验,估值变化：估值动量 vs 均值回归，无定论,-0.0351,-0.0297,,扩充块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-12 阶段 3 第 4 批补，原文本轮未重读
 ni_be,False,,,1,文献,Haugen-Baker (1996) ROE；FF (2015) 盈利,0.0123,0.0177,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-niq_at,False,,,1,文献,Balakrishnan-Bartov-Faurel (2010) 季度 ROA（本实现为 TTM，见 S3-Q35）,0.0102,0.0185,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+ni_at,False,,,1,文献,Balakrishnan-Bartov-Faurel (2010) 季度 ROA（本实现为 TTM，见 S3-Q35）,0.0102,0.0185,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；原名 niq_at（2026-12-12 改名）
 ope_be,False,,,1,文献,Fama-French (2015) 营业盈利 RMW,0.0153,0.0209,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 ebit_sale,False,,,1,文献,Soliman (2008) 利润率,0.0093,0.0103,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 gp_at,False,,,1,文献,Novy-Marx (2013) 毛利 / 资产,0.0129,0.0187,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 netmargin,False,,,1,文献,Soliman (2008) 利润率,0.008,0.0102,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-pi_nix,False,,,1,文献,Lev-Nissim (2004) 应税 / 账面利润（高 → 盈余质量高）,0.0033,0.0045,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+pi_nix,False,,,1,文献,Lev-Nissim (2004) 应税 / 账面利润（高 → 盈余质量高）,0.0033,0.0045,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；2026-12-12 起两者均 > 0 才出值（JKP），实证 IC 阶段 8 刷新
 oaccruals_at,False,,,-1,文献,Sloan (1996) 应计异象,-0.0151,-0.0112,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-taccruals_ni,False,,,-1,文献,Hafzalla-Lundholm-Van Winkle (2011) 百分比应计（分母 |NI|，2026-12-11 K8 已改为与原文一致）,-0.0112,-0.0114,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+oaccruals_ni,False,,,-1,文献,Hafzalla-Lundholm-Van Winkle (2011) 百分比应计（分母 |NI|，2026-12-11 K8 已改为与原文一致）,-0.0112,-0.0114,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；原名 taccruals_ni（2026-12-12 改名）
 ocf_at,False,,,1,文献,Ball-Gerakos-Linnainmaa-Nikolaev (2016) 现金基础盈利,0.0215,0.0232,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 ocf_debt,False,,,1,经济,现金流覆盖负债越高越安全（无直接文献）,0.0122,0.0154,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 ocf_ni,False,,,1,经济,现金含量高 = 应计低（Sloan 1996 的镜像）,0.0116,0.0113,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 at_gr1,False,,,-1,文献,Cooper-Gulen-Schill (2008) 资产增长,-0.0071,0.0052,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 be_gr1a,False,,,-1,文献,投资类异象（Lyandres-Sun-Zhang 2008；JKP）,-0.0079,0.0052,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-sale_gr1,False,,,-1,文献,Lakonishok-Shleifer-Vishny (1994) 过去增长被高估,0.0205,0.0237,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
-ni_gr1,False,,,,无明确先验,盈利增长：动量式 + vs LSV 式 −，文献无定论,0.022,0.0196,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+sale_gr1,False,,,-1,文献,Lakonishok-Shleifer-Vishny (1994) 过去增长被高估,0.0205,0.0237,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反；2026-12-12 起 TTM 同比（JKP sale_gr1），实证 IC 阶段 8 刷新
+ni_gr1,False,,,,无明确先验,盈利增长：动量式 + vs LSV 式 −，文献无定论,0.022,0.0196,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；2026-12-12 起 TTM 同比（米筐），实证 IC 阶段 8 刷新
 inv_gr1a,False,,,-1,文献,Thomas-Zhang (2002) 存货变化,0.0005,0.0038,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
 rec_gr1a,False,,,-1,经济,应收增加 = 应计增加（Sloan 1996 同族）,0.0011,0.0065,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
 cash_gr1a,False,,,,无明确先验,现金变化无公认方向,-0.0004,0.0029,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-debt_gr1,False,,,-1,文献,Lyandres-Sun-Zhang (2008) / 净债务发行（JKP 为有息负债，本实现为总负债，见 S3-Q36）,0.0027,0.0096,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
-debtlt_gr1a,False,,,-1,文献,同 debt_gr1（债务发行）,0.0032,0.0028,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
+lt_gr1,False,,,-1,文献,Lyandres-Sun-Zhang (2008) / 净债务发行（JKP 为有息负债，本实现为总负债，见 S3-Q36）,0.0027,0.0096,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反；原名 debt_gr1（2026-12-12 改名）
+debtlt_gr1a,False,,,-1,文献,同 lt_gr1（原名 debt_gr1）（债务发行）,0.0032,0.0028,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
 tax_gr1a,False,,,1,文献,Thomas-Zhang (2011) 税费变化,0.0209,0.0221,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 capx_gr1a,False,,,-1,文献,Anderson-Garcia-Feijoo (2006) 投资增长,0.0004,0.0042,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
 capx_at,False,,,-1,文献,Titman-Wei-Xie (2004) 投资强度（同族）,-0.0006,0.0036,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
@@ -96,8 +96,8 @@ ca_cl,False,,,,无明确先验,流动性比率无公认定价方向,-0.0139,-0.0
 caliq_cl,False,,,,无明确先验,同 ca_cl,-0.0145,-0.0063,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 cash_at,False,,,1,文献,Palazzo (2012) 现金持有,-0.0011,0.0049,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
 noa_at,False,,,-1,文献,Hirshleifer-Hou-Teoh-Zhang (2004) 净经营资产,-0.0027,-0.0056,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-sale_at,False,,,1,文献,Soliman (2008) 资产周转,0.0071,0.0083,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-sale_inv,False,,,1,经济,存货周转快 = 运营效率高（本实现分子为营业成本）,0.0001,0.0037,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+sale_at,False,,,1,文献,Soliman (2008) 资产周转,0.0071,0.0083,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；2026-12-12 起平均总资产（JKP at_turnover），实证 IC 阶段 8 刷新
+inv_turnover,False,,,1,经济,存货周转快 = 运营效率高（本实现分子为营业成本）,0.0001,0.0037,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；原名 sale_inv（2026-12-12 改名）
 sale_rec,False,,,1,经济,应收周转快 = 运营效率高,0.0218,0.0118,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 rd_sale,False,,,1,文献（有争议）,Chan-Lakonishok-Sougiannis (2001)：R&D/销售与收益关系不显著，R&D/市值为正,-0.0049,0.0078,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；实证 IC 与先验符号相反
 rd_at,False,,,1,文献,Li (2011) R&D 强度,0.0122,0.014,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
@@ -105,7 +105,7 @@ niq_su,False,,,1,文献,Bernard-Thomas (1989) / Foster-Olsen-Shevlin (1984) PEAD
 saleq_su,False,,,1,文献,Jegadeesh-Livnat (2006) 营收意外,0.0255,0.028,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 ni_inc8q,False,,,1,文献,Barth-Elliott-Finn (1999) 连续增长,0.0221,0.0316,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 f_score,False,,,1,文献,Piotroski (2000),0.0145,0.0208,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
-qmj_prof,False,,,1,文献,Asness-Frazzini-Pedersen (2019) QMJ 盈利,0.0128,0.0203,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+qmj_prof,False,,,1,文献,Asness-Frazzini-Pedersen (2019) QMJ 盈利,0.0128,0.0203,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读；2026-12-12 起秩 z（JKP z_ranks），实证 IC 阶段 8 刷新
 capex_abn,False,,,-1,文献,Titman-Wei-Xie (2004) 异常资本支出,-0.0061,0.0019,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 dsale_dinv,False,,,1,文献,Abarbanell-Bushee (1998),0.0202,0.023,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 dsale_drec,False,,,1,文献,Abarbanell-Bushee (1998),0.0209,0.0235,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
@@ -115,3 +115,6 @@ fcf_me,False,,,1,文献,LSV (1994) 同族；JKP fcf_me,0.0188,0.0192,,会计块�
 debt_me,False,,,1,文献,Bhandari (1988) 杠杆,0.032,0.0258,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 netdebt_me,False,,,1,文献,Penman-Richardson-Tuna (2007) 净债务 / 市值（金融杠杆 +）,0.0248,0.0191,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
 rd_me,False,,,1,文献,Chan-Lakonishok-Sougiannis (2001) R&D / 市值,0.0405,0.0413,,会计块（不在合成池、不在 main.FACTOR_DIRECTIONS，table_direction 空）；先验 2026-12-11 阶段 3 第 3 批补，原文本轮未重读
+ret_60_12,False,,,-1,文献,De Bondt-Thaler (1985) 长期反转；JKP ret_60_12,,,,扩充块；2026-12-12 新增（动量族 A），实证 IC 阶段 8 补
+resff3_12_1,False,,,1,文献,Blitz-Huij-Martens (2011) 残差动量；JKP resff3_12_1,,,,扩充块；2026-12-12 新增，实证 IC 阶段 8 补；A 股价格动量全期限失效，先验按文献
+resff3_6_1,False,,,1,文献,同 resff3_12_1；JKP resff3_6_1,,,,扩充块；2026-12-12 新增，实证 IC 阶段 8 补

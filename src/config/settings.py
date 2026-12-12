@@ -187,7 +187,7 @@ DB_START   = "2005-01-04"   # Database 数据起始
 # 股票池过滤参数
 # -----------------------------------------------------------------------------
 IPO_FILTER_DAYS          = 60    # 新股过滤：上市不足 N 个交易日的股票排除
-MIN_ROLLING_VALID_DAYS   = 10    # 滚动窗口内最少有效交易日（用于因子计算）
+MIN_ROLLING_VALID_DAYS   = 10    # 截面回归最少样本（base.py 中性化）；volatility_30（已停用）。日频窗口门槛见下「窗口规范」
 # ↑ 以上两项只用于**逐日**清洗掩码 build_investable_mask(freq="D")（因子计算输入）。
 #   组建日（t 月末）的股票池由下面的 FORMATION_CONFIG 决定（2026-10-01 起与文献对齐）。
 
@@ -236,14 +236,26 @@ STOCK_EVENTS_PATH   = Path("/Users/louis/MyProjects/Database/data/stocks_list/A_
 # 因子计算参数
 # -----------------------------------------------------------------------------
 
+# ── 窗口规范（B-柔性，2026-12-12 用户定；docs/【核对】阶段3-因子.md 第七节 7.1）──────────────
+# 日频窗口按 A 股交易日固定长度（「n 个月」的 A 股等价：月均 20.2、年均 243 个交易日），
+# 最少有效观测沿用 JKP 绝对数（main.sas:154-160：1 / 6 / 12 个月 ≥ 15 / 60 / 120；3 个月按 75% 取 45）。
+# 窗口终点统一为当月最后交易日（to_monthly(..., "eom")，该日不够门槛即为空，不回退到月内更早日）。
+# 键名不随长度改（rvol_21 现为 20 日、prc_high_252 现为 240 日等，同 JKP 用 _21d / _252d 标日历月）。
+WIN_1M, WIN_3M, WIN_6M, WIN_12M = 20, 60, 120, 240
+MIN_OBS_1M, MIN_OBS_3M, MIN_OBS_6M, MIN_OBS_12M = 15, 45, 60, 120
+# 例外（按指标语义）：
+REVERSAL_END_MIN_OBS     = 10    # reversal_20 两端价格各自窗口有效日 ≥ 10（两点价格比，不是 20 日统计量；
+                                 # 提到 15 时 2015-08 组建池覆盖 95.4% → 85.6%，agy 实测）
+CS_SPREAD_MIN_EST        = 11    # cs_spread 20 日内两日估计 ≥ 11（JKP bidask_hl：char_macros.sas:284 count > 10，main.sas:152）
+# roll_spread：20 日内有效收益 ≥ MIN_OBS_1M(=15)，即相邻配对 ≥ 14
+
 # 微观结构因子
-REVERSAL_WINDOW          = 20    # 短期反转因子回看窗口（交易日）
+REVERSAL_WINDOW          = WIN_1M  # 短期反转因子回看窗口（交易日）
 MOMENTUM_LONG            = 12    # 中期动量因子长端（月）
 MOMENTUM_SKIP            = 1     # 中期动量因子跳过最近 N 月（避免短期反转）
-TURNOVER_WINDOW          = 20    # 换手率滚动窗口（交易日）
-AMIHUD_WINDOW_MONTHS     = 3     # Amihud 滚动窗口（月）
-AMIHUD_LAG_MONTHS        = 1     # Amihud 额外滞后月数：adapted Amihud，沿用 Amihud (2002) 用上期数据的做法；
-                                 # 不是为防前视（t 月末成交已知），JKP ami_126d 不滞后（核对 M9，2026-12-11）
+TURNOVER_WINDOW          = WIN_1M  # 换手率滚动窗口（交易日）
+# amihud / amihud_neutral：120 交易日、≥ 60、不滞后（JKP ami_126d，market_chars.sas:601-607；2026-12-12 用户定，
+# 推翻 M9「维持 3 个月 + 滞后 1 个月」）。原常量 AMIHUD_WINDOW_MONTHS / AMIHUD_LAG_MONTHS 已删。
 ILLIQ_SCALE              = 1e5   # Amihud 缩放系数（成交额已换算为百万元后使用）
 VOLATILITY_WINDOW        = 30    # 短期波动率窗口（交易日）
 # 复牌首日收益（核对 M1，2026-12-11 hub 裁定）：日收益只在有成交日算、分母为上一个有成交日收盘。
@@ -252,10 +264,11 @@ VOLATILITY_WINDOW        = 30    # 短期波动率窗口（交易日）
 RESUME_RETURN_MAX_GAP: "int | None" = None
 
 # 需要额外数据的复杂因子（FF3 / 市场收益率序列）
-CAPM_BETA_WINDOW         = 240   # CAPM Beta 滚动窗口（交易日，≈12个月）
-MIN_STOCK_OBS            = 120   # capm_beta 与 FF3 滚动回归（ivol / ff3_betas / beta_smb / beta_hml）的个股最少有效日（核对 M11）
-IVOL_WINDOW_MONTHS       = 12    # 特质波动率 FF3 回归窗口（月）
-PS_GAMMA_MIN_OBS         = 10    # Pastor-Stambaugh Gamma 最小月内观测数
+CAPM_BETA_WINDOW         = WIN_12M # CAPM Beta 滚动窗口（交易日，12 个月）
+MIN_STOCK_OBS            = MIN_OBS_12M  # 12 个月窗口的个股最少有效日（capm_beta、FF3 三 β、rvol_252 等；核对 M11）
+FF3_BETA_WINDOW          = WIN_12M # FF3 三 β（ff3_betas / beta_smb / beta_hml）滚动窗口（交易日；2026-12-12 起，原为 12 个日历月）
+IVOL_WINDOW              = WIN_1M  # ivol：FF3 残差 20 交易日、≥ 15（JKP ivol_ff3_21d / AHXZ 2006；2026-12-12 用户定，原与三 β 同为 12 个月）
+PS_GAMMA_MIN_OBS         = MIN_OBS_1M  # Pastor-Stambaugh Gamma：20 日窗口最少观测（2026-12-12 起，原为当月 ≥ 10）
 PS_BETA_WINDOW_MONTHS    = 36    # PS Liquidity Beta 滚动窗口（月）
 AP_BETA_WINDOW_MONTHS    = 36    # Acharya-Pedersen Beta 滚动窗口（月）
 AP_C1, AP_C2, AP_C3      = 0.25, 0.30, 60.0  # AP illiquidity cost 参数。C3=60 沿用参照实现 factorcal.py

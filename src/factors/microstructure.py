@@ -9,17 +9,17 @@
 #   momentum_12_1            中期动量（12-1月，跳过最近1月）
 #   turnover_20              换手率（20日均值，无中性化）
 #   turnover_20_neutral      换手率（20日均值，流通市值中性化）
-#   amihud                   Amihud 非流动性（3月滚动，成交额口径，无中性化）
-#   amihud_neutral           Amihud 非流动性（3月滚动，流通市值中性化）
+#   amihud                   Amihud 非流动性（120 日，成交额口径，无中性化；JKP ami_126d）
+#   amihud_neutral           Amihud 非流动性（120 日，流通市值中性化）
 #   amihud_zero_adj          Amihud 零交易日调整版（log+NT修正，无中性化）
 #   amihud_zero_adj_neutral  Amihud 零交易日调整版（log+NT修正，流通市值中性化）
-#   cs_spread                Corwin-Schultz 高低价价差
-#   roll_spread              Roll 价差（相邻收益率协方差）
-#   overnight_ret            隔夜收益率（月均）
-#   volatility_30            短期波动率（30日，月末取值）
+#   cs_spread                Corwin-Schultz 高低价价差（20 日）
+#   roll_spread              Roll 价差（相邻收益率协方差，20 日）
+#   overnight_ret            隔夜收益率（20 日均值）
+#   volatility_30            短期波动率（30日，月末取值）——2026-12-12 停用，合成池改用 expansion.rvol_21
 #
 # ── 风险 / 流动性风险因子（2026-08-18 全部激活）──────────────────────────
-#   ivol             特质波动率（FF3 残差年化标准差）
+#   ivol             特质波动率（FF3 残差年化标准差，20 日；JKP ivol_ff3_21d）
 #   ff3_betas        FF3 市场 Beta（= β_mkt）
 #   beta_smb         FF3 规模载荷 ★
 #   beta_hml         FF3 价值载荷 ★
@@ -62,15 +62,14 @@ from src.config.settings import (
     MOMENTUM_LONG,
     MOMENTUM_SKIP,
     TURNOVER_WINDOW,
-    AMIHUD_WINDOW_MONTHS,
-    AMIHUD_LAG_MONTHS,
     ILLIQ_SCALE,
     VOLATILITY_WINDOW,
     MIN_ROLLING_VALID_DAYS,
     USE_ADJ_PRICE,
     # 待激活因子参数（暂不调用）
     CAPM_BETA_WINDOW,
-    IVOL_WINDOW_MONTHS,
+    FF3_BETA_WINDOW, IVOL_WINDOW,
+    WIN_1M, MIN_OBS_1M, WIN_6M, MIN_OBS_6M, REVERSAL_END_MIN_OBS, CS_SPREAD_MIN_EST,
     PS_GAMMA_MIN_OBS,
     PS_BETA_WINDOW_MONTHS,
     AP_BETA_WINDOW_MONTHS,
@@ -205,10 +204,10 @@ def calc_reversal_20(
 
     计算逻辑：
         Ret_t = close_t / close_{t-N} - 1     （简单收益，不是对数收益）
-    使用后复权收盘价，应用股票池掩码后在滚动窗口中要求至少
-    MIN_ROLLING_VALID_DAYS 个有效交易日。
+    使用后复权收盘价，应用股票池掩码后，两端价格各自的 20 日窗口要求至少
+    REVERSAL_END_MIN_OBS(=10) 个有效交易日（窗口规范例外：两点价格比，不按 20 日统计量的 15 日门槛）。
 
-    输出：月末截面值（日度计算 → 月末采样）
+    输出：当月最后交易日的值（2026-12-12 窗口规范：不回退到月内更早日）
     """
     data = load_data([_CLOSE], start=start, end=end)
     close = data[_CLOSE]
@@ -221,13 +220,13 @@ def calc_reversal_20(
     # 门槛形同虚设（核对 M5 / review S3-R07，2026-12-11 修）
     valid_count = close.rolling(window=REVERSAL_WINDOW, min_periods=1).count()
     close_filtered = close.copy()
-    close_filtered[valid_count < MIN_ROLLING_VALID_DAYS] = np.nan
+    close_filtered[valid_count < REVERSAL_END_MIN_OBS] = np.nan
 
     # 20日累计收益
     ret20 = close_filtered / close_filtered.shift(REVERSAL_WINDOW) - 1
 
-    # 月末采样
-    factor = to_monthly(ret20, method="last")
+    # 当月最后交易日采样（窗口规范）
+    factor = to_monthly(ret20, method="eom")
     return _pp(factor)
 
 
@@ -296,9 +295,9 @@ def _calc_turnover_20_raw(
     turn = apply_universe(turn, mask)
 
     # min_periods 必须显式传：rolling 默认 min_periods=window，窗口内一天停牌即整窗 NaN，
-    # 「至少 MIN_ROLLING_VALID_DAYS 天」形同虚设（待办 #15，2026-10-05 修复）
-    turn20   = turn.rolling(window=TURNOVER_WINDOW, min_periods=MIN_ROLLING_VALID_DAYS).mean()
-    factor_m = to_monthly(turn20, method="last")
+    # 门槛形同虚设（待办 #15，2026-10-05 修复）。2026-12-12 窗口规范：20 日 ≥ 15，取当月最后交易日
+    turn20   = turn.rolling(window=TURNOVER_WINDOW, min_periods=MIN_OBS_1M).mean()
+    factor_m = to_monthly(turn20, method="eom")
     return factor_m, mask
 
 
@@ -416,30 +415,12 @@ def _calc_amihud_factor(
 
     daily_illiq.index = pd.to_datetime(daily_illiq.index)
 
-    frames = []
-    dates  = []
-    buffer = []
-
-    for period_end, group in daily_illiq.resample("ME"):
-        buffer.append(group)
-        if len(buffer) > AMIHUD_WINDOW_MONTHS:
-            buffer.pop(0)
-        if len(buffer) < AMIHUD_WINDOW_MONTHS:
-            continue
-
-        window_data = pd.concat(buffer)
-        valid_count = window_data.count()
-        row = window_data.mean()
-        row[valid_count < MIN_ROLLING_VALID_DAYS] = np.nan
-
-        frames.append(row)
-        dates.append(period_end)
-
-    if not frames:
+    # 2026-12-12（用户定）：120 交易日、≥ 60、不滞后，当月最后交易日取值（JKP ami_126d）。
+    # 原为 3 个日历月 ≥ 10 日、再滞后 1 个月（adapted Amihud，与任何参考都不一致）。
+    factor = to_monthly(daily_illiq.rolling(WIN_6M, min_periods=MIN_OBS_6M).mean(), method="eom")
+    factor = factor.dropna(how="all")
+    if factor.empty:
         return None, None
-
-    factor = pd.DataFrame(frames, index=pd.DatetimeIndex(dates))
-    factor = factor.shift(AMIHUD_LAG_MONTHS)
     return factor, mask
 
 
@@ -451,8 +432,8 @@ def calc_amihud(
     """
     Amihud (2002) 非流动性因子（无中性化）：
         ILLIQ_{i,t} = mean(|R_{i,d}| / Amount_{i,d}) × ILLIQ_SCALE
-    其中 d 取过去 3 个月的日度数据，再滞后 1 个月——adapted Amihud，沿用 Amihud (2002) 用上期数据的做法，
-    **不是为防前视**（t 月末成交已知）；JKP ami_126d 不滞后（核对 M9）。
+    其中 d 取过去 120 个交易日（≥ 60 日）、不滞后，当月最后交易日取值（JKP ami_126d；2026-12-12 起，
+    原为 3 个月 + 滞后 1 个月）。
     日收益按 M1 甲类口径（有成交日收益、保留复牌首日；仅 A 股，港股沿用旧口径）。
 
     数据：close_adj, amt [db]（A股 / 港股均可用）
@@ -521,15 +502,15 @@ def _calc_amihud_zero_adj_factor(
 
     # NT（核对 M3 / S0-17，2026-12-11 修）：必须用**未掩码**的交易状态统计——原实现先套掩码
     # （要求 status == 1）再数 volume == 0，NT 恒为 0，「零交易日调整」从未生效。
-    # NT = 当月停牌日（status == 0）/ 当月上市期内交易日（status 非空），与 zero_trades_252 同口径。
+    # NT = 窗口内停牌日（status == 0）/ 窗口内上市期交易日（status 非空），与 zero_trades_252 同口径。
+    # 2026-12-12 窗口规范：当月 → 过去 20 个交易日、ILLIQ 有效日 ≥ 15，取当月最后交易日（NT 用同一窗口）
     st = _trade_status(start, end).reindex(index=daily_illiq.index, columns=daily_illiq.columns)
-    nt = (st == 0).resample("ME").sum() / st.notna().resample("ME").sum().replace(0, np.nan)
+    nt_d = ((st == 0).astype(float).rolling(WIN_1M, min_periods=1).sum()
+            / st.notna().astype(float).rolling(WIN_1M, min_periods=1).sum().replace(0, np.nan))
 
-    g = daily_illiq.resample("ME")
-    mean_illiq = g.mean()
-    mean_illiq[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan     # 月内有效日 ≥ 10（与 amihud 一致）
+    mean_illiq = daily_illiq.rolling(WIN_1M, min_periods=MIN_OBS_1M).mean()
     log_illiq = np.log(mean_illiq.clip(lower=1e-15))
-    factor = log_illiq * (nt.reindex_like(log_illiq) + 1)
+    factor = to_monthly(log_illiq * (nt_d + 1), method="eom")
     factor = factor.dropna(how="all")
     if factor.empty:
         return None, None
@@ -543,7 +524,8 @@ def calc_amihud_zero_adj(
     """
     Amihud 零交易日调整版（无中性化）：
         ILLIQ_ZA = ln(mean(|R| / Volume)) × (NT + 1)
-    其中 NT 为当月零交易日占比。
+    其中均值与 NT（零交易日占比）都取过去 20 个交易日（ILLIQ 有效日 ≥ 15），当月最后交易日取值
+    （2026-12-12 窗口规范，原为当月、≥ 10）。
 
     数据：close, volume [db]
     """
@@ -618,7 +600,8 @@ def calc_cs_spread(
         3. alpha = (√(2β) - √β) / (3-2√2) - √(γ/(3-2√2))
         4. spread = 2(e^α-1)/(1+e^α)，负值截断为 0
 
-    月度平均，要求至少 MIN_ROLLING_VALID_DAYS 个有效值。
+    过去 20 个交易日的两日估计均值，至少 CS_SPREAD_MIN_EST(=11) 个估计（JKP bidask_hl `count > 10`），
+    当月最后交易日取值（2026-12-12 窗口规范，原为当月均值、≥ 10）。
 
     数据：high_adj, low_adj [db]（A股 / 港股均可用）
         使用后复权高低价，避免除权日前后跨日价格不连续导致
@@ -641,21 +624,8 @@ def calc_cs_spread(
 
     spread = _cs_spread_daily(high, low)
 
-    # 月度均值
-    frames = []
-    dates  = []
-    for period_end, group in spread.resample("ME"):
-        valid = group.count()
-        row   = group.mean()
-        row[valid < MIN_ROLLING_VALID_DAYS] = np.nan
-        frames.append(row)
-        dates.append(period_end)
-
-    if not frames:
-        return pd.DataFrame()
-
-    factor = pd.DataFrame(frames, index=pd.DatetimeIndex(dates))
-
+    # 20 日滚动均值（窗口规范），当月最后交易日取值
+    factor = to_monthly(spread.rolling(WIN_1M, min_periods=CS_SPREAD_MIN_EST).mean(), method="eom")
     return _pp(factor)
 
 
@@ -673,8 +643,10 @@ def calc_roll_spread(
     仅使用负协方差；**协方差 ≥ 0 时置 NaN**（不是 0——文献多赋 0，这里为避免大量同值使分组崩溃，
     在可估子集内排序，月末可投资股票约 59% 有值；核对 M10，合成中的缺失处理见阶段 4）。
     日收益按 M1 甲类口径（有成交日收益、保留复牌首日）。
+    窗口：过去 20 个交易日、有效收益 ≥ 15（即相邻配对 ≥ 14），当月最后交易日取值
+    （2026-12-12 窗口规范，原为当月、配对 ≥ 9）。
 
-    月度计算，数据：close [arch]/[db]
+    数据：close [arch]/[db]
     """
     data = load_data([_CLOSE], start=start, end=end)
     close = data.get(_CLOSE)
@@ -704,9 +676,14 @@ def calc_roll_spread(
     #     有效位 (0,2,3) 上的配对：(3,1)、(4,3)，与 dropna 后的 s 相同。
     #
     # 协方差沿用 np.cov 的 ddof=1，且两侧各自去均值（原实现即如此）。
-    for period_end, group in ret.resample("ME"):
-        if len(group) < MIN_ROLLING_VALID_DAYS:
-            frames.append(pd.Series(np.nan, index=group.columns))
+    # 窗口 = 每月最后交易日往前 20 个交易日（窗口内的配对，不跨出窗口）
+    per = ret.index.to_period("M")
+    last_pos = pd.Series(np.arange(len(ret)), index=ret.index).groupby(per).max()
+    for ym, p in last_pos.items():
+        period_end = ym.to_timestamp(how="end").normalize()
+        group = ret.iloc[max(0, p + 1 - WIN_1M): p + 1]
+        if len(group) < WIN_1M:
+            frames.append(pd.Series(np.nan, index=ret.columns))
             dates.append(period_end)
             continue
 
@@ -715,9 +692,9 @@ def calc_roll_spread(
         a = group.where(pair)                        # r_t
         b = prev.where(pair)                         # r_{t-1}
 
-        n_pair = pair.sum()                          # = len(s) - 1
-        # 原判据 len(s) >= MIN_ROLLING_VALID_DAYS  ⇔  n_pair >= MIN - 1
-        enough = n_pair >= (MIN_ROLLING_VALID_DAYS - 1)
+        n_pair = pair.sum()                          # = 有效收益数 − 1
+        # 有效收益 ≥ MIN_OBS_1M(=15)  ⇔  n_pair ≥ 14
+        enough = n_pair >= (MIN_OBS_1M - 1)
 
         with np.errstate(invalid="ignore", divide="ignore"):
             cov = ((a - a.mean()) * (b - b.mean())).sum() / (n_pair - 1)
@@ -754,8 +731,8 @@ def calc_overnight_ret(
     end: Optional[str] = None,
 ) -> pd.DataFrame:
     """
-    隔夜收益率：当日开盘价 / 前日收盘价 - 1 的月度均值。
-    反映信息不对称和隔夜风险。
+    隔夜收益率：当日开盘价 / 前日收盘价 - 1 的过去 20 个交易日均值（≥ 15 个有效日），当月最后交易日取值
+    （2026-12-12 窗口规范，原为当月均值、无门槛）。反映信息不对称和隔夜风险。
     数据：open [db], close [arch]/[db]
     """
     data = load_data([_OPEN, _CLOSE], start=start, end=end)
@@ -774,7 +751,7 @@ def calc_overnight_ret(
                                 base=close[common_cols])
     overnight = apply_universe(overnight, mask)
 
-    factor = to_monthly(overnight, method="mean")
+    factor = to_monthly(overnight.rolling(WIN_1M, min_periods=MIN_OBS_1M).mean(), method="eom")
     return _pp(factor)
 
 
@@ -891,7 +868,8 @@ def _ps_gamma_raw(start: Optional[str] = None,
 
     其中 r^e = r_i - r_m（个股减市场），v 为成交额（百万元）。
     γ < 0 表示「成交量推动价格反转」即流动性差；γ 越负越不流动。
-    月内最少 PS_GAMMA_MIN_OBS(=10) 个有效交易日。
+    窗口：每月最后交易日往前 20 个交易日，最少 PS_GAMMA_MIN_OBS(=15) 个有效观测
+    （2026-12-12 窗口规范；原为当月、≥ 10；PS 2003 原文为当月 ≥ 15，未核）。
     """
     data = load_data([_CLOSE, "amt"], start=start, end=end)
     close, amt = data.get(_CLOSE), data.get("amt")
@@ -921,15 +899,16 @@ def _ps_gamma_raw(start: Optional[str] = None,
 
     cols = close.columns
     periods = excess.index.to_period("M")
+    last_pos = pd.Series(np.arange(len(excess)), index=excess.index).groupby(periods).max()
     rows, dates = [], []
 
-    for ym in periods.unique():
-        m = periods == ym
+    for ym, p in last_pos.items():
+        if p + 1 < WIN_1M:
+            continue
+        m = slice(p + 1 - WIN_1M, p + 1)            # 过去 20 个交易日
         Y = excess.values[m]                        # T×N 因变量
         A = x_ret.values[m]                         # T×N 回归元1（逐股不同）
         B = x_sgnv.values[m]                        # T×N 回归元2（逐股不同）
-        if Y.shape[0] < PS_GAMMA_MIN_OBS:
-            continue
 
         # 三者任一缺失该观测即无效
         M = ~(np.isnan(Y) | np.isnan(A) | np.isnan(B))
@@ -1272,13 +1251,13 @@ def _calc_capm_beta(start: Optional[str] = None,
 
 def _rolling_ff3_ols(ret_excess: pd.DataFrame,
                      factors: pd.DataFrame,
-                     min_window_days: int = 200,
+                     window_days: int = FF3_BETA_WINDOW,
                      min_stock_obs: int = MIN_STOCK_OBS) -> dict:
-    """IVOL_WINDOW_MONTHS(=12) 个月滚动 FF3 回归，**一次算完所有股票**（向量化）。
+    """滚动 FF3 回归，**一次算完所有股票**（向量化）。
 
-    对每个月末，取过去正好 12 个整月（`(month_end − 12 个月, month_end]`）的日度超额收益，逐股票拟合
-    （核对 M4，2026-12-11 修：原为 `month_end − 11 个月` 起，实际约 11 个月）。
-    最少观测：市场交易日 ≥ min_window_days(=200)、个股有效日 ≥ MIN_STOCK_OBS(=120，M11，原为 20）。
+    对每个月的最后交易日，取往前 window_days 个交易日（默认 240）的日度超额收益逐股票拟合，
+    个股有效日 ≥ min_stock_obs（默认 120）；窗口不足 window_days 个交易日的月份跳过。
+    2026-12-12 窗口规范：原为 12 个日历月（`(month_end − 12 个月, month_end]`）、市场日 ≥ 200。
 
         r_i^e = α + β_mkt·MKT + β_smb·SMB + β_hml·HML + ε
 
@@ -1300,16 +1279,17 @@ def _rolling_ff3_ols(ret_excess: pd.DataFrame,
     cols = ret_excess.columns
     n_stk = len(cols)
 
-    monthly_dates = pd.date_range(start=idx[0], end=idx[-1], freq='ME')
+    per = idx.to_period('M')
+    last_pos = pd.Series(np.arange(len(idx)), index=idx).groupby(per).max()
 
     out = {k: [] for k in ('ivol', 'beta_mkt', 'beta_smb', 'beta_hml')}
     dates = []
 
-    for month_end in monthly_dates:
-        window_start = month_end - pd.DateOffset(months=IVOL_WINDOW_MONTHS)
-        wmask = (idx > window_start) & (idx <= month_end)
-        if wmask.sum() < min_window_days:
+    for ym, p in last_pos.items():
+        if p + 1 < window_days:
             continue
+        month_end = ym.to_timestamp(how='end').normalize()
+        wmask = slice(p + 1 - window_days, p + 1)
 
         F = factors.values[wmask]                    # T×3
         Y = ret_excess.values[wmask]                 # T×N
@@ -1346,7 +1326,9 @@ def _rolling_ff3_ols(ret_excess: pd.DataFrame,
         resid = np.where(M, Y0 - X @ beta.T, 0.0)
         sse   = (resid ** 2).sum(axis=0)
         with np.errstate(invalid='ignore', divide='ignore'):
-            ivol = np.sqrt(sse / (n_obs - 4)) * np.sqrt(252)
+            # JKP：sqrt(_rmse_² · edf / (edf + 1))，edf = n − 4 → SSE / (n − 3)（market_chars.sas:687）；
+            # 再年化 ×√252（只改尺度）。2026-12-12 起，原为 SSE / (n − 4)
+            ivol = np.sqrt(sse / (n_obs - 3)) * np.sqrt(252)
         ivol = np.where(ok, ivol, np.nan)
 
         s = lambda a: pd.Series(np.where(ok, a, np.nan), index=cols).dropna()
@@ -1361,13 +1343,15 @@ def _rolling_ff3_ols(ret_excess: pd.DataFrame,
     return {k: pd.DataFrame(v, index=dates) for k, v in out.items()}
 
 
-@functools.lru_cache(maxsize=4)
+@functools.lru_cache(maxsize=8)
 def _ff3_rolling_result(start: Optional[str] = None,
-                        end: Optional[str] = None) -> dict:
-    """加载日度超额收益 + FF3，跑一次 `_rolling_ff3_ols`，结果按 (start,end) 缓存。
+                        end: Optional[str] = None,
+                        window_days: int = FF3_BETA_WINDOW,
+                        min_stock_obs: int = MIN_STOCK_OBS) -> dict:
+    """加载日度超额收益 + FF3，跑一次 `_rolling_ff3_ols`，结果按 (start, end, 窗口, 门槛) 缓存。
 
-    ivol / ff3_betas / beta_smb / beta_hml 四个因子解的是同一组回归，
-    共用此函数可避免在一次回测里重复跑四遍（每遍约 10 秒）。
+    ff3_betas / beta_smb / beta_hml 共用 240 日 / 120 的一次回归；ivol 用 20 日 / 15 的另一次回归
+    （2026-12-12 拆开，原四个因子共用 12 个月回归）。
     """
     from pathlib import Path
 
@@ -1389,22 +1373,24 @@ def _ff3_rolling_result(start: Optional[str] = None,
     ret_d, ff3 = ret_d.loc[idx], ff3.loc[idx]
 
     ret_excess = ret_d.sub(ff3['Rf'], axis=0)
-    return _rolling_ff3_ols(ret_excess, ff3[['MKT', 'SMB', 'HML']].copy())
+    return _rolling_ff3_ols(ret_excess, ff3[['MKT', 'SMB', 'HML']].copy(),
+                            window_days=window_days, min_stock_obs=min_stock_obs)
 
 
 def _calc_ivol(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
     """
     特质波动率 IVOL（FF3 回归残差年化标准差）。
 
-    IVOL = √(SSE/(n-k)) × √252
-    12 个整月滚动 FF3 回归（`_rolling_ff3_ols`）：市场日 ≥ 200、个股有效日 ≥ MIN_STOCK_OBS(=120)。
+    IVOL = √(SSE/(n−3)) × √252（JKP ivol_ff3_21d 的自由度，market_chars.sas:687）
+    过去 20 个交易日的 FF3 回归、个股有效日 ≥ 15（2026-12-12 用户定：JKP ivol_ff3_21d / AHXZ 2006；
+    原为 12 个月回归、与三 β 共用）。
     日收益按乙类口径（M1）：停牌日与复牌首日为 NaN。
 
     回归模型：r_i^e = α + β_mkt×MKT + β_hml×HML + β_smb×SMB + ε，r_i^e = r_i − Rf（ff3_daily 的 Rf 列）
     来源：[af] factorcal.py FactorIVFF
     （2026-12-11 起与 ff3_betas / beta_smb / beta_hml 共用 `_ff3_rolling_result`，结果不变）
     """
-    res = _ff3_rolling_result(start=start, end=end)
+    res = _ff3_rolling_result(start, end, IVOL_WINDOW, MIN_OBS_1M)
     if not res:
         return pd.DataFrame()
     return _pp(res['ivol'])
@@ -1412,7 +1398,7 @@ def _calc_ivol(start: Optional[str] = None, end: Optional[str] = None) -> pd.Dat
 
 def _calc_ff3_betas(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
     """
-    Fama-French 三因子市场 Beta β_mkt（12 个整月滚动日度回归，同 `_calc_ivol`）。
+    Fama-French 三因子市场 Beta β_mkt（240 交易日滚动日度回归、个股 ≥ 120 日；2026-12-12 起，原为 12 个日历月）。
 
     SMB / HML 载荷由 beta_smb / beta_hml 两个独立因子提供（原先塞进 result.attrs，
     缓存往返会丢失，2026-08-18 拆分）。
@@ -1427,7 +1413,7 @@ def _calc_ff3_betas(start: Optional[str] = None, end: Optional[str] = None) -> p
 def _calc_beta_smb(start: Optional[str] = None,
                    end: Optional[str] = None) -> pd.DataFrame:
     """
-    Fama-French SMB 载荷（12 月滚动日度回归）。
+    Fama-French SMB 载荷（240 交易日滚动日度回归，同 ff3_betas）。
 
     r_i^e = α + β_mkt·MKT + β_smb·SMB + β_hml·HML + ε 中的 β_smb。
     衡量个股对**规模因子**的暴露：高 → 表现更像小盘股。
@@ -1447,7 +1433,7 @@ def _calc_beta_smb(start: Optional[str] = None,
 def _calc_beta_hml(start: Optional[str] = None,
                    end: Optional[str] = None) -> pd.DataFrame:
     """
-    Fama-French HML 载荷（12 月滚动日度回归）。
+    Fama-French HML 载荷（240 交易日滚动日度回归，同 ff3_betas）。
 
     衡量个股对**价值因子**的暴露：高 → 表现更像价值股。
     与 bm（账面市值比，特征）的区别同 beta_smb 与 size 的区别。

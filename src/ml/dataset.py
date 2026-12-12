@@ -47,7 +47,11 @@ AUX_COLS = ["y", "ret_fwd", "me"]
 # -----------------------------------------------------------------------------
 
 def list_cached_factors(market: str = "A") -> list[str]:
-    """列出缓存中可用的因子名（A 股不含 hk_ 前缀）。"""
+    """列出缓存中可用的因子名（A 股不含 hk_ 前缀）。
+
+    A 股只取 `main.FACTOR_FLAGS` 中启用的因子（2026-12-12 起）：停用因子（volatility_30、ret_2_1 等）的旧缓存
+    仍留在 output/cache/，不过滤会被「默认取全部缓存」读进 ML。
+    """
     prefix = "hk_" if market == "HK" else ""
     names = []
     for p in sorted(CACHE_DIR.glob("*.csv")):
@@ -57,6 +61,9 @@ def list_cached_factors(market: str = "A") -> list[str]:
                 names.append(n[3:])
         elif not n.startswith("hk_"):
             names.append(n)
+    if market != "HK":
+        from src.main import FACTOR_FLAGS
+        names = [n for n in names if FACTOR_FLAGS.get(n, False)]
     return names
 
 

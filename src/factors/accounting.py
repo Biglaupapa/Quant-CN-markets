@@ -33,8 +33,8 @@
 | `ocf_ni` | `OPNCFTONP` | 0.9770 | **97.3%** | ✅ 财汇用归母净利，已对齐 |
 | `ocf_at` | `OPNCFTOTA` | 0.9961 | 96.7% | ✅ |
 | `ni_be` ROE | `ROEDILUTED` | 0.9961 | 87.4% | ✅ |
-| `sale_at`/`sale_inv`/`sale_rec` | `*TURNRT` | 0.93~0.97 | — | ⚠️ 财汇用**当期累计**非 TTM（倍数中位 1.012），**我们的 TTM 版更适合做因子**——财汇口径一年内阶梯跳 4 倍 |
-| `niq_at` ROA | `ROA` | 0.9807 | — | ⚠️ 财汇分子含息、分母另有定义；**分子分母已各自独立验过**，故非 bug |
+| `sale_at`/`inv_turnover`/`sale_rec` | `*TURNRT` | 0.93~0.97 | — | ⚠️ 财汇用**当期累计**非 TTM（倍数中位 1.012），**我们的 TTM 版更适合做因子**——财汇口径一年内阶梯跳 4 倍 |
+| `ni_at` ROA | `ROA` | 0.9807 | — | ⚠️ 财汇分子含息、分母另有定义；**分子分母已各自独立验过**，故非 bug |
 
 **方法论**：验算不追求"和财汇一模一样"，而是**定位差异的来源**。
 差异若能被口径解释、且我们的口径更适合因子构建，就保留自己的。
@@ -150,6 +150,21 @@ def _chg_at_ttm(field: str) -> pd.DataFrame:
     return (x - x.shift(12)) / _pit("TOTASSET")
 
 
+def _ttm_growth(field: str, abs_base: bool) -> pd.DataFrame:
+    """TTM 同比：(TTM_t − TTM_{t−12 月}) / 基期。月频 PIT 面板的 shift(12) = 12 个月前当时可见的 TTM（同 `_chg_at_ttm`）。
+    abs_base=False：基期 ≤ 0 置空（JKP `var_growth`，char_macros.sas:333-335）；True：基期取绝对值（米筐 *_growth_ratio_ttm）。"""
+    x = _ttm(field)
+    base = x.shift(12)
+    if abs_base:
+        return (x - base) / base.abs().replace(0, np.nan)
+    return x / base.where(base > 0) - 1
+
+
+def _pos_ratio(num: pd.DataFrame, den: pd.DataFrame) -> pd.DataFrame:
+    """num / den，只在两者都 > 0 时出值。"""
+    return (num / den).where((num > 0) & (den > 0))
+
+
 def _chg_to_exp(x: pd.DataFrame) -> pd.DataFrame:
     """JKP `chg_to_exp`（char_macros.sas:360-368）：当前值 ÷ 前两年同口径均值 − 1，均值 ≤ 0 置空。"""
     base = (x.shift(12) + x.shift(24)) / 2
@@ -182,25 +197,28 @@ def _align(df: pd.DataFrame, mask_m: pd.DataFrame) -> pd.DataFrame:
 SPECS: dict[str, tuple] = {
     # ── 盈利能力 ──
     "ni_be":        (lambda: _ttm("PARENETP") / _pit("PARESHARRIGH"),   True,  "ROE（TTM归母净利/归母权益）"),
-    # ⚠️ niq_at 是 **TTM 版**（TTM 净利 / 当期总资产），不是 JKP 的单季口径（单季净利 / 上季总资产）；核对 K8 决定保留公式
-    "niq_at":       (lambda: _ttm("NETPROFIT") / _pit("TOTASSET"),      True,  "ROA（TTM净利/总资产；非 JKP 单季口径）"),
+    # 2026-12-12 改名（原名 niq_at）：TTM 净利 / 当期总资产 = JKP ni_at（accounting_chars.sas:725）；JKP niq_at 是单季净利 / 上季总资产
+    "ni_at":        (lambda: _ttm("NETPROFIT") / _pit("TOTASSET"),      True,  "ROA（TTM 净利 / 总资产，JKP ni_at；原名 niq_at）"),
     "ope_be":       (lambda: _ttm("PERPROFIT") / _pit("PARESHARRIGH"),  True,  "营业利润/归母权益"),
     "ebit_sale":    (lambda: (_ttm("TOTPROFIT") + _ttm("FINEXPE")) / _ttm("BIZINCO"), True, "EBIT利润率"),
     "gp_at":        (lambda: (_ttm("BIZINCO") - _ttm("BIZCOST")) / _pit("TOTASSET"), True, "毛利/总资产（GPA）"),
     "netmargin":    (lambda: _ttm("PARENETP") / _ttm("BIZINCO"),        True,  "净利率"),
-    "pi_nix":       (lambda: _ttm("TOTPROFIT") / _ttm("NETPROFIT"),     True,  "税前利润/净利润"),
+    # 2026-12-12：利润总额与净利都 > 0 才出值（JKP accounting_chars.sas:971-973；CZ Tax_q.py:58-62），去掉负负得正
+    "pi_nix":       (lambda: _pos_ratio(_ttm("TOTPROFIT"), _ttm("NETPROFIT")), True,  "税前利润/净利润（两者均 > 0）"),
 
     # ── 应计与盈利质量（与量价正交性最高的一组）──
     # ⚠️ 分母取不取 abs 按因子的文献定义逐个定（核对 S3-Q34 / A305）：
     #   - `ocf_ni`（现金含量）分母**带符号**：首版加过 abs，27.7% 的公司归母净利为负、符号被翻，
     #     与财汇 OPNCFTONP 的逐截面 Spearman 从 0.985 掉到 0.712，故去掉；
-    #   - `taccruals_ni`（百分比应计，Hafzalla et al. 2011 / JKP）分母按原文为 **|净利|**（2026-12-11 K8 改）；
+    #   - `oaccruals_ni`（百分比应计，Hafzalla et al. 2011 / JKP）分母按原文为 **|净利|**（2026-12-11 K8 改）；
     #   - `_yoy` 只对**基期**取 abs（基期为负时增长率符号会翻转）。
     # 2026-12-11（核对 K10）：oaccruals_at 分子改用合并净利 NETPROFIT（原归母 PARENETP），与合并经营现金流同口径
     "oaccruals_at": (lambda: (_ttm("NETPROFIT") - _ttm("MANANETR")) / _pit("TOTASSET"), True, "经营应计/总资产（Sloan 1996）"),
-    # 2026-12-11（核对 K8）：taccruals_ni 分母改为 |TTM 净利|（Hafzalla et al. 2011 / JKP 百分比应计）；
+    # 2026-12-11（核对 K8）：oaccruals_ni 分母改为 |TTM 净利|（Hafzalla et al. 2011 / JKP 百分比应计）；
     # 分子仍为「净利 − 经营现金流」简化式（JKP 另含净金融资产变化，数据不全）。ocf_ni 保持带符号分母。
-    "taccruals_ni": (lambda: (_ttm("NETPROFIT") - _ttm("MANANETR")) / _ttm("NETPROFIT").abs(), True, "总应计/|净利润|"),
+    # 2026-12-12 改名（原名 taccruals_ni）：(净利 − 经营现金流) / |净利| = JKP oaccruals_ni（accounting_chars.sas:762）；
+    # JKP taccruals_ni（:764）是总应计（另含净金融资产变化），与本式不同
+    "oaccruals_ni": (lambda: (_ttm("NETPROFIT") - _ttm("MANANETR")) / _ttm("NETPROFIT").abs(), True, "经营应计 / |净利润|（JKP oaccruals_ni；原名 taccruals_ni）"),
     "ocf_at":       (lambda: _ttm("MANANETR") / _pit("TOTASSET"),       True,  "经营现金流/总资产"),
     "ocf_debt":     (lambda: _ttm("MANANETR") / _pit("TOTLIAB"),        True,  "经营现金流/总负债"),
     "ocf_ni":       (lambda: _ttm("MANANETR") / _ttm("PARENETP"),       True, "经营现金流/归母净利（现金含量）"),
@@ -208,12 +226,14 @@ SPECS: dict[str, tuple] = {
     # ── 增长与投资 ──
     "at_gr1":       (lambda: _yoy("TOTASSET"),                          True,  "总资产增长率"),
     "be_gr1a":      (lambda: _chg_at("PARESHARRIGH"),                      True,  "归母权益增长率"),
-    "sale_gr1":     (lambda: _yoy("BIZINCO"),                           True,  "营收增长率"),
-    "ni_gr1":       (lambda: _yoy("PARENETP"),                          True,  "归母净利增长率"),
+    # 2026-12-12（用户定，参考对照）：累计同比 → TTM 同比。sale_gr1 = JKP sale_x / lag12 − 1、基期 ≤ 0 置空
+    # （char_macros.sas:333-335）；ni_gr1 = 米筐 net_profit_growth_ratio_ttm（基期取绝对值）。
+    "sale_gr1":     (lambda: _ttm_growth("BIZINCO", abs_base=False),    True,  "营收增长率（TTM 同比）"),
+    "ni_gr1":       (lambda: _ttm_growth("PARENETP", abs_base=True),    True,  "归母净利增长率（TTM 同比）"),
     "inv_gr1a":     (lambda: _chg_at("INVE"),                              True,  "存货增长率"),
     "rec_gr1a":     (lambda: _chg_at("ACCORECE"),                          True,  "应收账款增长率"),
     "cash_gr1a":    (lambda: _chg_at("CURFDS"),                            True,  "货币资金增长率"),
-    "debt_gr1":     (lambda: _yoy("TOTLIAB"),                           True,  "总负债增长率"),
+    "lt_gr1":       (lambda: _yoy("TOTLIAB"),                           True,  "总负债增长率（JKP lt_gr1；原名 debt_gr1，2026-12-12 改名）"),
     "debtlt_gr1a":  (lambda: _chg_at("LONGBORR"),                          True,  "长期借款增长率"),
     "tax_gr1a":     (lambda: _chg_at_ttm("INCOTAXEXPE"),                   True,  "所得税费用 TTM 同比变化 / 总资产"),
     "capx_gr1a":    (lambda: _chg_at_ttm("ACQUASSETCASH"),                 True,  "资本支出 TTM 同比变化 / 总资产"),
@@ -229,8 +249,8 @@ SPECS: dict[str, tuple] = {
                              / _pit("TOTASSET", "py_same"),             True,  "净经营资产/滞后一年总资产"),   # K8：JKP lag12(at)
 
     # ── 运营效率 ──
-    "sale_at":      (lambda: _ttm("BIZINCO") / _pit("TOTASSET"),        True,  "总资产周转率"),
-    "sale_inv":     (lambda: _ttm("BIZCOST") / _avg("INVE"),            True,  "存货周转率"),
+    "sale_at":      (lambda: _ttm("BIZINCO") / _avg("TOTASSET"),        True,  "总资产周转率（平均总资产，JKP at_turnover，2026-12-12 起）"),
+    "inv_turnover": (lambda: _ttm("BIZCOST") / _avg("INVE"),            True,  "存货周转率：营业成本 TTM / 平均存货（JKP inv_turnover；原名 sale_inv，2026-12-12 改名）"),
     "sale_rec":     (lambda: _ttm("BIZINCO") / _avg("ACCORECE"),        True,  "应收账款周转率"),
 
     # ── 研发 ──
@@ -251,7 +271,7 @@ SPECS: dict[str, tuple] = {
 
     # ── 复合指标 ──
     "f_score":      (lambda: _f_score(),                                False, "Piotroski F-Score（九项二元信号）"),
-    "qmj_prof":     (lambda: _qmj_prof(),                               False, "QMJ 盈利质量（六项 z 分均值）"),
+    "qmj_prof":     (lambda: _qmj_prof(),                               False, "QMJ 盈利质量（六项秩 z 均值再取秩 z，JKP z_ranks）"),
     "capex_abn":    (lambda: _capex_abn(),                              True,  "异常资本支出（相对三年均值）"),
 
     # ── 销售与配套项目的背离（盈余管理/舞弊的经典代理）──
@@ -266,7 +286,7 @@ SPECS: dict[str, tuple] = {
 SPECS_MV: dict[str, tuple] = {
     "cfp":          (lambda mv: _ttm("MANANETR") / mv,                  "经营现金流/市值"),
     "fcf_me":       (lambda mv: (_ttm("MANANETR") - _ttm("ACQUASSETCASH")) / mv, "自由现金流/市值"),
-    # ⚠️ debt_me / netdebt_me（及 debt_gr1）用**总负债**，不是 JKP 的有息负债（长短期借款 + 债券等）；
+    # ⚠️ debt_me / netdebt_me 用**总负债**，不是 JKP 的有息负债（长短期借款 + 债券等；lt_gr1 本就是 JKP 总负债增长）；
     #    PIT 只有短借、长借，应付债券等未入库，核对 K8 决定保留总负债口径
     "debt_me":      (lambda mv: _pit("TOTLIAB") / mv,                   "总负债/市值（非 JKP 有息负债口径）"),
     "netdebt_me":   (lambda mv: (_pit("TOTLIAB") - _pit("CURFDS")) / mv, "净负债/市值（总负债口径）"),
@@ -504,10 +524,18 @@ def _f_score() -> pd.DataFrame:
     return sum(x.astype(float) for x in sig).where(valid)
 
 
+def _xs_rank_z(df: pd.DataFrame) -> pd.DataFrame:
+    """逐截面秩 z（JKP `z_ranks`，char_macros.sas:65-82）：截面排名（并列取平均秩）后减均值、除以标准差。"""
+    r = df.rank(axis=1, method="average")
+    return _xs_z(r)
+
+
 def _qmj_prof() -> pd.DataFrame:
     """
-    Asness-Frazzini-Pedersen QMJ 的盈利性分项：
-    六个指标各自逐截面 z 分后取均值。
+    Asness-Frazzini-Pedersen QMJ 的盈利性分项（JKP `quality_minus_junk`，char_macros.sas:84-130）：
+    六个指标各自逐截面**秩 z**，按可用分项取均值，再对均值取一次秩 z。
+    2026-12-12（用户定，推翻 K9「维持普通 z」）：原为普通 z 分均值。
+    与 JKP 的差别：截面为 PIT 面板全部股票（JKP 为当月有收益、有市值的普通股），未设截面最少股票数。
     """
     ta = _pit("TOTASSET")
     parts = {
@@ -518,11 +546,11 @@ def _qmj_prof() -> pd.DataFrame:
         "gmar": (_ttm("BIZINCO") - _ttm("BIZCOST")) / _ttm("BIZINCO"),
         "acc": -(_ttm("PARENETP") - _ttm("MANANETR")) / ta,   # 应计越低越好，取负
     }
-    zs = [_xs_z(v.replace([np.inf, -np.inf], np.nan)) for v in parts.values()]
-    # 2026-12-11（核对 K9）：按可用分项求均值（JKP 用 mean()）；原为 sum / 6，缺失分项被当成 0
+    zs = [_xs_rank_z(v.replace([np.inf, -np.inf], np.nan)) for v in parts.values()]
+    # 按可用分项求均值（JKP 用 mean()，核对 K9）
     num = sum(z.fillna(0) for z in zs)
     cnt = sum(z.notna().astype(float) for z in zs)
-    return num / cnt.replace(0, np.nan)
+    return _xs_rank_z(num / cnt.replace(0, np.nan))
 
 
 def _capex_abn() -> pd.DataFrame:

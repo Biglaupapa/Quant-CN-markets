@@ -25,11 +25,13 @@ import pandas as pd
 import numpy as np
 from typing import Optional
 import logging
+import warnings
 
 from src.data.loader import load_data, to_monthly
 from src.data.universe import apply_universe, build_investable_mask, mask_months_without_investable_day
 from src.factors.base import preprocess
-from src.config.settings import USE_ADJ_PRICE, MIN_ROLLING_VALID_DAYS, MIN_STOCK_OBS, CAPM_BETA_WINDOW
+from src.config.settings import (USE_ADJ_PRICE, WIN_1M, WIN_6M, WIN_12M,
+                                 MIN_OBS_1M, MIN_OBS_6M, MIN_OBS_12M)
 
 log = logging.getLogger(__name__)
 
@@ -81,8 +83,12 @@ def _mom(start: Optional[str], end: Optional[str],
 # 前提是我们把各个窗口都喂给它。
 # =============================================================================
 
+# 2026-12-12（用户定，动量族选 A）：与 JKP 153 个特征一致——保留 ret_1_0（= microstructure.reversal_20）、
+# ret_3_1、ret_6_1、ret_9_1、ret_12_1（= microstructure.momentum_12_1）、ret_12_7，新增 ret_60_12 与残差动量
+# resff3_6_1 / resff3_12_1（JKP `Cluster Labels.csv:113-121`）；停用 ret_2_1（无参考）、ret_6_0、ret_36_13
+# （不在 JKP 153，函数保留、FACTOR_FLAGS 关闭）。
 def calc_ret_2_1(start=None, end=None) -> pd.DataFrame:
-    """[gkx] ret_2_1：2 个月前至 1 个月前的收益（短端反转）。"""
+    """ret_2_1：2 个月前至 1 个月前的收益。2026-12-12 停用（JKP / GKX / CZ / Qlib 均无此信号）。"""
     return _mom(start, end, 2, 1)
 
 
@@ -97,7 +103,7 @@ def calc_ret_6_1(start=None, end=None) -> pd.DataFrame:
 
 
 def calc_ret_6_0(start=None, end=None) -> pd.DataFrame:
-    """[gkx] ret_6_0：含最近 1 月的 6 月收益（不跳月，与 ret_6_1 对照）。"""
+    """ret_6_0：含最近 1 月的 6 月收益。2026-12-12 停用（JKP 代码会算但不在 153 个特征里）。"""
     return _mom(start, end, 6, 0)
 
 
@@ -112,8 +118,82 @@ def calc_ret_12_7(start=None, end=None) -> pd.DataFrame:
 
 
 def calc_ret_36_13(start=None, end=None) -> pd.DataFrame:
-    """[gkx] 长期反转：36 至 13 月前的累计收益（De Bondt-Thaler 1985）。"""
+    """长期反转 P_{t−13} / P_{t−36} − 1（只有 23 个月）。2026-12-12 停用，长期反转改用 JKP ret_60_12。"""
     return _mom(start, end, 36, 13)
+
+
+def calc_ret_60_12(start=None, end=None) -> pd.DataFrame:
+    """
+    [JKP] ret_60_12：长期反转，P_{t−12} / P_{t−60} − 1（复合 t−59 ~ t−12 共 48 个月；JKP `market_chars.sas:164-169`
+    `ret_&from._&to. = lag&to.(ri_x) / lag&from.(ri_x) − 1`，De Bondt-Thaler 1985）。月末价同其余 ret_*_*；
+    数据 2005 起，2010 年起才有值。2026-12-12 新增。
+    """
+    return _mom(start, end, 60, 12)
+
+
+# ── 残差动量（JKP `residual_momentum`，market_chars.sas:273-353；main.sas:139 __n=36, __min=24）──────
+def _resff3(start, end) -> dict:
+    """
+    JKP 残差动量（Blitz-Huij-Martens 2011）：
+      1. 月超额收益 r − Rf（月末价、相邻两月都有价；JKP 剔除 ret = 0 的月份），每月截面 0.1% / 99.9% 缩尾；
+      2. 每个组建月 t，用 (t − 36, t] 共 36 个月对月度 FF3（MKT / SMB / HML）回归，个股 ≥ 24 个月；
+      3. 取样本内残差，resff3_12_1 = t−11 ~ t−1 月（11 个）残差的 mean / std，resff3_6_1 = t−5 ~ t−1 月（5 个）。
+    月度 FF3 取 Database `factors/ff3_monthly.csv`（SMB / HML 2006-07 起，故 2008 年中起才有值；该文件月度 MKT 与
+    日度复合不一致的问题见 CLAUDE.md #50，阶段 6 追查）。std 为样本标准差（SAS 默认 ddof = 1）。
+    """
+    from pathlib import Path
+    c = _monthly_close(start, end)
+    ret = c / c.shift(1) - 1
+    ret = ret.where(ret != 0)
+    ff = pd.read_csv(Path("/Users/louis/MyProjects/Database/data/factors/ff3_monthly.csv"),
+                     index_col=0, parse_dates=True)
+    ff.index = ff.index + pd.offsets.MonthEnd(0)
+    ff = ff.reindex(ret.index)
+    rex = ret.sub(ff["Rf"], axis=0)
+    lo, hi = rex.quantile(0.001, axis=1), rex.quantile(0.999, axis=1)
+    rex = rex.clip(lower=lo, upper=hi, axis=0)
+    rex = rex.where(ff["MKT"].notna(), axis=0)          # JKP：not missing(mktrf)
+
+    Y_all, F_all = rex.to_numpy(), ff[["MKT", "SMB", "HML"]].to_numpy()
+    out = {k: np.full(Y_all.shape, np.nan) for k in ("resff3_12_1", "resff3_6_1")}
+    N_WIN, N_MIN = 36, 24
+    for i in range(N_WIN - 1, len(rex)):
+        F = F_all[i - N_WIN + 1: i + 1]; Y = Y_all[i - N_WIN + 1: i + 1]
+        good = ~np.isnan(F).any(axis=1)                  # JKP：not missing(hml) and not missing(smb_ff)
+        if good.sum() < N_MIN:
+            continue
+        F, Y = F[good], Y[good]
+        X = np.column_stack([np.ones(len(F)), F])
+        M = ~np.isnan(Y); n = M.sum(axis=0); Y0 = np.where(M, Y, 0.0)
+        XtX = np.einsum("ti,tj,tn->nij", X, X, M.astype(float))
+        ok = n >= N_MIN
+        beta = np.full((Y.shape[1], 4), np.nan)
+        if ok.any():
+            beta[ok] = np.einsum("nij,nj->ni", np.linalg.pinv(XtX[ok]), (X.T @ Y0).T[ok])
+        res = np.where(M, Y - X @ beta.T, np.nan)        # 样本内残差（T_good × N）
+        months = rex.index[i - N_WIN + 1: i + 1][good]
+        for key, incl in (("resff3_12_1", 12), ("resff3_6_1", 6)):
+            # 纳入月：eom ∈ (t − incl 个月, t − 1 个月]
+            sel = (months > rex.index[i] - pd.offsets.MonthEnd(incl)) & (months <= rex.index[i] - pd.offsets.MonthEnd(1))
+            r = res[sel]
+            k = (~np.isnan(r)).sum(axis=0)
+            with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)      # 全空列的 nanmean / nanstd
+                mu = np.nanmean(r, axis=0)
+                sd = np.nanstd(r, axis=0, ddof=1)
+            v = np.where(ok & (k >= 2) & (sd > 0), mu / sd, np.nan)
+            out[key][i] = v
+    return {k: pd.DataFrame(v, index=rex.index, columns=rex.columns) for k, v in out.items()}
+
+
+def calc_resff3_12_1(start=None, end=None) -> pd.DataFrame:
+    """[JKP] resff3_12_1：FF3 残差动量，t−11 ~ t−1 月残差 mean / std（36 个月回归、≥ 24 个月）。2026-12-12 新增。"""
+    return _pp(_resff3(start, end)["resff3_12_1"])
+
+
+def calc_resff3_6_1(start=None, end=None) -> pd.DataFrame:
+    """[JKP] resff3_6_1：FF3 残差动量，t−5 ~ t−1 月残差 mean / std（同上）。2026-12-12 新增。"""
+    return _pp(_resff3(start, end)["resff3_6_1"])
 
 
 def calc_seasonality(start=None, end=None) -> pd.DataFrame:
@@ -139,7 +219,7 @@ def calc_prc_high_252(start=None, end=None) -> pd.DataFrame:
     """
     [gkx] prc_highprc_252d：52 周高点接近度（George-Hwang 2004）。
 
-        当前价 / 过去 252 个交易日最高价
+        当前价 / 过去 240 个交易日最高价（≥ 120 个有效日；2026-12-12 窗口规范，原为 252 日，键名不改）
 
     越接近 1 说明越靠近一年高点。文献上该值高 → 后续收益高
     （投资者对创新高存在锚定效应，反应不足）。
@@ -148,53 +228,50 @@ def calc_prc_high_252(start=None, end=None) -> pd.DataFrame:
     mask = build_investable_mask(start=start, end=end, freq="D")
     close = apply_universe(close, mask)
 
-    high_252 = close.rolling(252, min_periods=120).max()
+    high_252 = close.rolling(WIN_12M, min_periods=MIN_OBS_12M).max()
     ratio = close / high_252.where(high_252 > 0)
-    return _pp(to_monthly(ratio, method="last"))
+    return _pp(to_monthly(ratio, method="eom"))
 
 
 # =============================================================================
 # 二、波动 / 极值族
 # =============================================================================
 
-def _rvol(start, end, window: int) -> pd.DataFrame:
-    """已实现波动率：日收益滚动标准差，年化。"""
+def _rvol(start, end, window: int, min_periods: int) -> pd.DataFrame:
+    """已实现波动率：日收益滚动标准差，年化；当月最后交易日取值（窗口规范 2026-12-12）。"""
     ret = _daily_ret(start, end)
-    # 最少观测：长窗口（≥ 240 日）至少 MIN_STOCK_OBS(=120)，与 capm_beta / prc_high_252 一致（核对 P6，原为 window // 3 = 84）
-    mp = MIN_STOCK_OBS if window >= CAPM_BETA_WINDOW else max(MIN_ROLLING_VALID_DAYS, window // 3)
-    vol = ret.rolling(window, min_periods=mp).std() * np.sqrt(252)
-    return _pp(to_monthly(vol, method="last"))
+    vol = ret.rolling(window, min_periods=min_periods).std() * np.sqrt(252)
+    return _pp(to_monthly(vol, method="eom"))
 
 
 def calc_rvol_21(start=None, end=None) -> pd.DataFrame:
-    """[gkx] rvol_21d：21 日已实现波动率（现有 volatility_30 的短窗口版）。"""
-    return _rvol(start, end, 21)
+    """[gkx] rvol_21d：20 日已实现波动率（≥ 15 日；2026-12-12 窗口规范，原为 21 日 ≥ 10，键名不改）。"""
+    return _rvol(start, end, WIN_1M, MIN_OBS_1M)
 
 
 def calc_rvol_252(start=None, end=None) -> pd.DataFrame:
-    """[gkx] rvol_252d：252 日已实现波动率（长窗口，更稳定的风险度量）。"""
-    return _rvol(start, end, 252)
+    """[gkx] rvol_252d：240 日已实现波动率（≥ 120 日；2026-12-12 窗口规范，原为 252 日，键名不改）。"""
+    return _rvol(start, end, WIN_12M, MIN_OBS_12M)
 
 
 def calc_rmax1_21(start=None, end=None) -> pd.DataFrame:
     """
     [gkx] rmax1_21d：MAX effect（Bali-Cakici-Whitelaw 2011）。
 
-    过去 21 个交易日的**单日最大收益**。彩票型偏好——散户追逐有过
+    过去 20 个交易日（≥ 15 日；2026-12-12 窗口规范，原为 21 日 ≥ 10）的**单日最大收益**。彩票型偏好——散户追逐有过
     极端上涨的股票，推高其价格，导致后续收益偏低（预期负向）。
     A 股散户占比高，该效应文献上比美股更强。
     """
     ret = _daily_ret(start, end)
-    rmax = ret.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).max()
-    return _pp(to_monthly(rmax, method="last"))
+    rmax = ret.rolling(WIN_1M, min_periods=MIN_OBS_1M).max()
+    return _pp(to_monthly(rmax, method="eom"))
 
 
 def calc_rmax5_21(start=None, end=None) -> pd.DataFrame:
-    """[gkx] rmax5_21d：过去 21 日**前 5 大**单日收益的均值（MAX 的稳健版）。"""
+    """[gkx] rmax5_21d：过去 20 日（≥ 15 日）**前 5 大**单日收益的均值（MAX 的稳健版；2026-12-12 窗口规范）。"""
     ret = _daily_ret(start, end)
-    rmax5 = _rolling_topk_mean(ret, window=21, k=5,
-                               min_periods=max(MIN_ROLLING_VALID_DAYS, 5))
-    return _pp(to_monthly(rmax5, method="last"))
+    rmax5 = _rolling_topk_mean(ret, window=WIN_1M, k=5, min_periods=MIN_OBS_1M)
+    return _pp(to_monthly(rmax5, method="eom"))
 
 
 def _rolling_topk_mean(df: pd.DataFrame, window: int, k: int,
@@ -260,14 +337,14 @@ def _rolling_skew(df: pd.DataFrame, window: int, min_periods: int, chunk: int = 
 
 def calc_skew_21(start=None, end=None) -> pd.DataFrame:
     """
-    已实现偏度（21 日**总**日收益偏度，不是 FF3 残差的特质偏度；JKP `rskew_21d`）。
+    已实现偏度（20 日、≥ 15 日的**总**日收益偏度，不是 FF3 残差的特质偏度；JKP `rskew_21d`；2026-12-12 窗口规范）。
 
     负偏度 = 崩盘风险高。文献上高偏度（右偏，彩票型）→ 后续收益低，
     与 MAX effect 同源但度量不同。2026-12-12 起用 `_rolling_skew`（核对 P1）。
     """
     ret = _daily_ret(start, end)
-    sk = _rolling_skew(ret, window=21, min_periods=MIN_ROLLING_VALID_DAYS)
-    return _pp(to_monthly(sk, method="last"))
+    sk = _rolling_skew(ret, window=WIN_1M, min_periods=MIN_OBS_1M)
+    return _pp(to_monthly(sk, method="eom"))
 
 
 # =============================================================================
@@ -308,9 +385,9 @@ def calc_zero_trades_252(start=None, end=None) -> pd.DataFrame:
     于是投资域内零成交天数恒为 0、截面标准差为 0、标准化除零 → 整张表 NaN。
     正确做法是用原始序列统计，最后只在**输出的月度截面**上套掩码。
     """
-    W = 252
+    W = WIN_12M                 # 240 交易日（2026-12-12 窗口规范，原为 252，键名不改）
     DEFLATOR = 11000.0          # Liu (2006) 月频口径取值，使平局项 ∈ (0,1)
-    MIN_D = 120                 # 至少半年数据才给值
+    MIN_D = MIN_OBS_12M         # 至少 120 个上市交易日才给值
 
     d = load_data(["trade_status", "turn"], start=start, end=end)
     st, turn = d.get("trade_status"), d.get("turn")
@@ -332,16 +409,16 @@ def calc_zero_trades_252(start=None, end=None) -> pd.DataFrame:
         tiebreak = (1.0 / tsum.where(tsum > 0)) / DEFLATOR
         lm = (zeros + tiebreak) * (W / n_obs.where(n_obs > 0))
 
-    lm_m = to_monthly(lm, method="last")
+    lm_m = to_monthly(lm, method="eom")
     mask_m = to_monthly(build_investable_mask(start=start, end=end, freq="D"),
-                        method="last")
+                        method="eom")
     lm_m = lm_m.where(mask_m.reindex_like(lm_m).fillna(False).astype(bool))
     return _pp(lm_m)
 
 
 def calc_dolvol_126(start=None, end=None) -> pd.DataFrame:
     """
-    [gkx] dolvol_126d：过去 126 个交易日日均成交额的对数。
+    [gkx] dolvol_126d：过去 120 个交易日（≥ 60 日）日均成交额的对数（2026-12-12 窗口规范，原为 126 日，键名不改）。
 
     与 Amihud 的区别：dolvol 是**交易活跃度水平**（越大越流动），
     Amihud 是**价格冲击**（越大越不流动）。两者相关但非同一维度。
@@ -351,13 +428,14 @@ def calc_dolvol_126(start=None, end=None) -> pd.DataFrame:
     mask = build_investable_mask(start=start, end=end, freq="D")
     amt = apply_universe(amt, mask)
 
-    dv = amt.rolling(126, min_periods=60).mean()
-    return _pp(to_monthly(np.log(dv.where(dv > 0)), method="last"))
+    dv = amt.rolling(WIN_6M, min_periods=MIN_OBS_6M).mean()
+    return _pp(to_monthly(np.log(dv.where(dv > 0)), method="eom"))
 
 
 def calc_turn_std_21(start=None, end=None) -> pd.DataFrame:
     """
-    换手率波动（21 日换手率标准差 / 均值，即变异系数）。
+    换手率波动（120 个交易日、≥ 60 日的换手率标准差 / 均值，即变异系数；JKP turnover_var_126d，market_chars.sas:818）。
+    2026-12-12（用户定）：原为 21 日；键名不改。
 
     Chordia-Subrahmanyam-Anshuman (2001)：换手率的**波动**本身被定价，
     且与换手率**水平**方向相反。用变异系数而非原始标准差以剥离水平效应。
@@ -366,15 +444,15 @@ def calc_turn_std_21(start=None, end=None) -> pd.DataFrame:
     mask = build_investable_mask(start=start, end=end, freq="D")
     turn = apply_universe(turn, mask)
 
-    m = turn.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).mean()
-    s = turn.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).std()
+    m = turn.rolling(WIN_6M, min_periods=MIN_OBS_6M).mean()
+    s = turn.rolling(WIN_6M, min_periods=MIN_OBS_6M).std()
     cv = s / m.where(m > 0)
-    return _pp(to_monthly(cv, method="last"))
+    return _pp(to_monthly(cv, method="eom"))
 
 
 def calc_close_vwap_dev(start=None, end=None) -> pd.DataFrame:
     """
-    ★ 收盘价相对 VWAP 的偏离度（月均）：close / vwap − 1
+    ★ 收盘价相对 VWAP 的偏离度（过去 20 个交易日均值、≥ 15 日，当月最后交易日取值；2026-12-12 窗口规范，原为当月均值）：close / vwap − 1
 
     **这是我们相对 GKX / JKP 的独有特征**——美国的学术数据库（CRSP）不提供
     日内 VWAP，因此该类特征在英文文献里几乎见不到。Choice 提供
@@ -399,9 +477,7 @@ def calc_close_vwap_dev(start=None, end=None) -> pd.DataFrame:
     vwap = apply_universe(vwap, mask)
 
     dev = close / vwap.where(vwap > 0) - 1
-    g = dev.resample("ME")
-    out = g.mean()
-    out[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan        # 月内有效日 ≥ 10（核对 P6，与 amihud 一致）
+    out = to_monthly(dev.rolling(WIN_1M, min_periods=MIN_OBS_1M).mean(), method="eom")
     return _pp(out)
 
 
@@ -412,6 +488,7 @@ def calc_amihud_vwap(start=None, end=None) -> pd.DataFrame:
     标准 Amihud 用收盘价算日收益，受尾盘操纵和收盘集合竞价影响。
     改用 VWAP 计算日收益后，价格冲击的度量更贴近**平均成交成本**，
     对小盘股尤其稳健。同样是 Choice 数据的独有优势。
+    窗口：过去 20 个交易日、≥ 15 日，当月最后交易日取值（2026-12-12 窗口规范，原为当月、≥ 10）。
     """
     d = load_data(["vwap_adj", "amt"], start=start, end=end)
     vwap, amt = d.get("vwap_adj"), d.get("amt")
@@ -427,15 +504,13 @@ def calc_amihud_vwap(start=None, end=None) -> pd.DataFrame:
 
     with np.errstate(divide="ignore", invalid="ignore"):
         illiq = (ret.abs() / amt.where(amt > 0)) * 1e5
-    g = illiq.resample("ME")
-    m = g.mean()
-    m[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan          # 月内有效日 ≥ 10（核对 P6）
+    m = to_monthly(illiq.rolling(WIN_1M, min_periods=MIN_OBS_1M).mean(), method="eom")
     return _pp(np.log(m.where(m > 0)))
 
 
 def calc_high_low_range(start=None, end=None) -> pd.DataFrame:
     """
-    日内振幅（月均）：(high − low) / close
+    日内振幅（过去 20 个交易日均值、≥ 15 日，当月最后交易日取值；2026-12-12 窗口规范，原为当月均值）：(high − low) / close
 
     最朴素的日内波动度量，与 cs_spread（Corwin-Schultz）同源但不做
     价差推断，保留原始振幅信息。A 股涨跌停制度下振幅有上限，
@@ -451,9 +526,7 @@ def calc_high_low_range(start=None, end=None) -> pd.DataFrame:
     high, low, close = (apply_universe(x, mask) for x in (high, low, close))
 
     rng = (high - low) / close.where(close > 0)
-    g = rng.resample("ME")
-    out = g.mean()
-    out[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan        # 月内有效日 ≥ 10（核对 P6）
+    out = to_monthly(rng.rolling(WIN_1M, min_periods=MIN_OBS_1M).mean(), method="eom")
     return _pp(out)
 
 

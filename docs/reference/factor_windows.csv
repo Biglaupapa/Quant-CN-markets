@@ -1,0 +1,120 @@
+factor,batch,code,频率,窗口单位,长度,跳过,最少观测,窗口终点,规范类,规范值,偏差,说明,合成池,ML
+reversal_20,1,src/factors/microstructure.py:199,日,交易日,20,0,两端各 ≥10（例外）,当月最后交易日（不回退）,1 个月,20 交易日、两端门槛 ≥10（例外）,False,2026-12-12 已实现：终点改当月最后交易日,True,A58
+momentum_12_1,1,src/factors/microstructure.py:238,月,日历月（月末价）,12,1 月,无,月内最后有值日,月频动量,月末价、按月,False,,False,A58
+turnover_20,1,src/factors/microstructure.py:305,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：门槛 10→15,False,A58
+turnover_20_neutral,1,src/factors/microstructure.py:321,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：门槛 10→15,True,A58
+turnover_20_ff,1,src/factors/microstructure.py:344,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：门槛 10→15,False,B109
+turnover_20_ff_neutral,1,src/factors/microstructure.py:358,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：门槛 10→15,False,B109
+amihud,1,src/factors/microstructure.py:446,日→月,交易日,120,1 月,≥60（不滞后）,当月最后交易日（不回退）,6 个月（JKP ami_126d）,120 交易日、≥60、不滞后（JKP ami_126d）,False,2026-12-12 已实现：JKP ami_126d；原 3 个月 + 滞后 1 月,True,A58
+amihud_neutral,1,src/factors/microstructure.py:468,日→月,交易日,120,1 月,≥60（不滞后）,当月最后交易日（不回退）,6 个月（JKP ami_126d）,120 交易日、≥60、不滞后（JKP ami_126d）,False,2026-12-12 已实现：JKP ami_126d；原 3 个月 + 滞后 1 月,False,A58
+amihud_zero_adj,1,src/factors/microstructure.py:539,日,交易日,20,0,≥15（NT 同窗口）,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月 → 20 日,False,A58
+amihud_zero_adj_neutral,1,src/factors/microstructure.py:556,日,交易日,20,0,≥15（NT 同窗口）,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月 → 20 日,False,A58
+cs_spread,1,src/factors/microstructure.py:608,日（两日估计）,交易日,20,0,≥11 个两日估计（JKP）,当月最后交易日（不回退）,1 个月,20 交易日、≥11 个两日估计（JKP bidask_hl __min_obs=10，>10）,False,2026-12-12 已实现：当月 → 20 日,True,A58
+roll_spread,1,src/factors/microstructure.py:666,日,交易日,20,0,有效收益 ≥15（配对 ≥14）,当月最后交易日（不回退）,1 个月,20 交易日、有效日 ≥15（相邻配对 ≥14）,False,2026-12-12 已实现：当月 → 20 日,True,A58
+overnight_ret,1,src/factors/microstructure.py:752,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月均值 → 20 日,True,A58
+volatility_30,1,src/factors/microstructure.py:785,日,交易日,30,0,≥10,月内最后有值日,1 个月,20 交易日、≥15,False,2026-12-12 停用（FACTOR_FLAGS 关闭）,False,—
+pb,2,src/factors/fundamental.py:100,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+bm,2,src/factors/fundamental.py:135,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,True,A58
+pe_ttm,2,src/factors/fundamental.py:171,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+pe1,2,src/factors/fundamental.py:200,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,True,A58
+dividend_yield,2,src/factors/fundamental.py:239,日（取月末）,时点（数据商滚动 12 个月）,—,0,—,月内最后有值日,时点值,—,False,,False,A58
+ep_fwd_hist,2,src/factors/fundamental.py:607,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,—
+cfp_fwd_hist,2,src/factors/fundamental.py:617,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,—
+ncfp_ttm,2,src/factors/fundamental.py:627,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,—
+pe_rev_cagr3y,2,src/factors/fundamental.py:637,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,—
+dy_cal_lyr,2,src/factors/fundamental.py:658,日（取月末）,时点（上一日历年）,—,0,—,月内最后有值日,时点值,—,False,,False,—
+ps_ttm,2,src/factors/fundamental.py:396,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+ev_ebitda,2,src/factors/fundamental.py:429,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+est_pe_ftm,2,src/factors/fundamental.py:465,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+est_peg,2,src/factors/fundamental.py:502,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+ev2_neutral,2,src/factors/fundamental.py:545,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+size,2,src/factors/fundamental.py:276,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,True,A58
+size2,2,src/factors/fundamental.py:303,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+ivol,1,src/factors/microstructure.py:1395,日,交易日,20,0,≥15,当月最后交易日（不回退）,12 个月,20 交易日、≥15（JKP ivol_ff3_21d）,False,2026-12-12 已实现：FF3 残差 20 日（JKP ivol_ff3_21d），残差方差 SSE/(n−3),False,A58
+ff3_betas,1,src/factors/microstructure.py:1413,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：12 个日历月 → 240 交易日,False,A58
+beta_smb,1,src/factors/microstructure.py:1427,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：12 个日历月 → 240 交易日,False,A58
+beta_hml,1,src/factors/microstructure.py:1447,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：12 个日历月 → 240 交易日,False,A58
+capm_beta,1,src/factors/microstructure.py:1207,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：不变（引用常量）,False,A58
+ps_gamma,1,src/factors/microstructure.py:970,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月回归 → 20 日（ps_liq_beta 的 γ 随之改变）,False,A58
+ps_liq_beta,1,src/factors/microstructure.py:988,月,日历月,36,0,≥24（AR 扩展窗口 ≥24）,月末,月频回归 36 个月,36 个月、≥24,False,,False,A58
+ap_beta1,1,src/factors/microstructure.py:1190,月,日历月,36,0,每个协方差 ≥24（AR(2) 扩展 ≥24）,月末,月频回归 36 个月,36 个月、≥24,False,月内 ILLIQ 均值无最少日数,False,A58
+ap_beta2,1,src/factors/microstructure.py:1190,月,日历月,36,0,每个协方差 ≥24（AR(2) 扩展 ≥24）,月末,月频回归 36 个月,36 个月、≥24,False,月内 ILLIQ 均值无最少日数,False,A58
+ap_beta3,1,src/factors/microstructure.py:1190,月,日历月,36,0,每个协方差 ≥24（AR(2) 扩展 ≥24）,月末,月频回归 36 个月,36 个月、≥24,False,月内 ILLIQ 均值无最少日数,False,A58
+ap_beta4,1,src/factors/microstructure.py:1190,月,日历月,36,0,每个协方差 ≥24（AR(2) 扩展 ≥24）,月末,月频回归 36 个月,36 个月、≥24,False,月内 ILLIQ 均值无最少日数,False,A58
+ap_beta5,1,src/factors/microstructure.py:1190,月,日历月,36,0,每个协方差 ≥24（AR(2) 扩展 ≥24）,月末,月频回归 36 个月,36 个月、≥24,False,月内 ILLIQ 均值无最少日数,False,A58
+ret_2_1,4,src/factors/expansion.py:84,月,日历月（月末价）,2,1 月,无,月内最后有值日,月频动量,月末价、按月,False,2026-12-12 停用（FACTOR_FLAGS 关闭）,False,—
+ret_3_1,4,src/factors/expansion.py:89,月,日历月（月末价）,3,1 月,无,月内最后有值日,月频动量,月末价、按月,False,,False,A58
+ret_6_1,4,src/factors/expansion.py:94,月,日历月（月末价）,6,1 月,无,月内最后有值日,月频动量,月末价、按月,False,,False,A58
+ret_6_0,4,src/factors/expansion.py:99,月,日历月（月末价）,6,0 月,无,月内最后有值日,月频动量,月末价、按月,False,2026-12-12 停用（FACTOR_FLAGS 关闭）,False,—
+ret_9_1,4,src/factors/expansion.py:104,月,日历月（月末价）,9,1 月,无,月内最后有值日,月频动量,月末价、按月,False,,False,A58
+ret_12_7,4,src/factors/expansion.py:109,月,日历月（月末价）,12,7 月,无,月内最后有值日,月频动量,月末价、按月,False,,False,A58
+ret_36_13,4,src/factors/expansion.py:114,月,日历月（月末价）,36,13 月,无,月内最后有值日,月频动量,月末价、按月,False,2026-12-12 停用（FACTOR_FLAGS 关闭）,False,—
+seasonality,4,src/factors/expansion.py:119,月,日历月（滞后 71…119）,120,—,5 年都要有,月内最后有值日,月频,JKP seas_6_10an,False,,False,—
+prc_high_252,4,src/factors/expansion.py:138,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：252→240（键名不改）,False,A58
+rvol_21,4,src/factors/expansion.py:169,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：21→20、门槛 10→15（键名不改）,True,A58
+rvol_252,4,src/factors/expansion.py:174,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：252→240（键名不改）,False,A58
+rmax1_21,4,src/factors/expansion.py:179,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：21→20、门槛 10→15（键名不改）,False,A58
+rmax5_21,4,src/factors/expansion.py:192,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：21→20、门槛 10→15（键名不改）,False,A58
+skew_21,4,src/factors/expansion.py:261,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：21→20、门槛 10→15（键名不改）,False,A58
+zero_trades_252,4,src/factors/expansion.py:277,日,交易日,240,0,≥120,当月最后交易日（不回退）,12 个月,240 交易日、≥120,False,2026-12-12 已实现：252→240（键名不改）,False,A58
+dolvol_126,4,src/factors/expansion.py:342,日,交易日,120,0,≥60,当月最后交易日（不回退）,6 个月,120 交易日、≥60,False,2026-12-12 已实现：126→120（键名不改）,False,A58
+turn_std_21,4,src/factors/expansion.py:358,日,交易日,120,0,≥60,当月最后交易日（不回退）,1 个月,120 交易日、≥60（JKP turnover_var_126d）,False,2026-12-12 已实现：JKP turnover_var_126d（键名不改）,False,A58
+close_vwap_dev,4,src/factors/expansion.py:375,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月 → 20 日,False,A58
+amihud_vwap,4,src/factors/expansion.py:408,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月 → 20 日,False,A58
+high_low_range,4,src/factors/expansion.py:436,日,交易日,20,0,≥15,当月最后交易日（不回退）,1 个月,20 交易日、≥15,False,2026-12-12 已实现：当月 → 20 日,False,A58
+age,4,src/factors/expansion.py:467,日（取月末）,时点,—,0,—,月内最后有值日,时点值,—,False,,False,A58
+ep,4,src/factors/expansion.py:505,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+ep_lsy,4,src/factors/expansion.py:516,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,B109
+sp,4,src/factors/expansion.py:536,日（取月末）,时点,—,0,—,月内最后有值日,时点值,月末最后交易日,False,比率内部的 TTM / LYR 由数据商定义,False,A58
+pb_chg_12,4,src/factors/expansion.py:541,月,日历月,12,0,两端 >0,月内最后有值日,12 个月变化,12 个月,False,,False,A58
+ni_be,3,src/factors/accounting.py:184,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+ni_at,3,src/factors/accounting.py:186,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,原名 niq_at（2026-12-12 改名）,False,B109
+ope_be,3,src/factors/accounting.py:187,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+ebit_sale,3,src/factors/accounting.py:188,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+gp_at,3,src/factors/accounting.py:189,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+netmargin,3,src/factors/accounting.py:190,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+pi_nix,3,src/factors/accounting.py:191,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+oaccruals_at,3,src/factors/accounting.py:200,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+oaccruals_ni,3,src/factors/accounting.py:203,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,原名 taccruals_ni（2026-12-12 改名）,False,B109
+ocf_at,3,src/factors/accounting.py:204,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+ocf_debt,3,src/factors/accounting.py:205,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+ocf_ni,3,src/factors/accounting.py:206,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+at_gr1,3,src/factors/accounting.py:209,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+be_gr1a,3,src/factors/accounting.py:210,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+sale_gr1,3,src/factors/accounting.py:211,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,流量为累计同比（参考对照建议改 TTM 同比，属口径非窗口）,False,B109
+ni_gr1,3,src/factors/accounting.py:212,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,流量为累计同比（参考对照建议改 TTM 同比，属口径非窗口）,False,B109
+inv_gr1a,3,src/factors/accounting.py:213,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+rec_gr1a,3,src/factors/accounting.py:214,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+cash_gr1a,3,src/factors/accounting.py:215,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+lt_gr1,3,src/factors/accounting.py:216,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,原名 debt_gr1（2026-12-12 改名）,False,B109
+debtlt_gr1a,3,src/factors/accounting.py:217,季（PIT 月末）,同期同比（cur vs 上年同期）,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+tax_gr1a,3,src/factors/accounting.py:218,季（PIT 月末）,TTM − 12 个月前 TTM,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+capx_gr1a,3,src/factors/accounting.py:219,季（PIT 月末）,TTM − 12 个月前 TTM,12,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 12 个月变化,12 个月,False,,False,B109
+capx_at,3,src/factors/accounting.py:220,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+lev,3,src/factors/accounting.py:223,季（PIT 月末）,时点（最近一期）,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,最近一期、18 个月,False,,False,B109
+ca_cl,3,src/factors/accounting.py:224,季（PIT 月末）,时点（最近一期）,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,最近一期、18 个月,False,,False,B109
+caliq_cl,3,src/factors/accounting.py:225,季（PIT 月末）,时点（最近一期）,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,最近一期、18 个月,False,,False,B109
+cash_at,3,src/factors/accounting.py:226,季（PIT 月末）,时点（最近一期）,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,最近一期、18 个月,False,,False,B109
+noa_at,3,src/factors/accounting.py:227,季（PIT 月末）,时点 / 上年同期总资产,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,—,False,,False,B109
+sale_at,3,src/factors/accounting.py:232,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+inv_turnover,3,src/factors/accounting.py:233,季（PIT 月末）,TTM / 期初期末均值,4,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 TTM,—,False,原名 sale_inv（2026-12-12 改名）,False,B109
+sale_rec,3,src/factors/accounting.py:234,季（PIT 月末）,TTM / 期初期末均值,4,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计 TTM,—,False,,False,B109
+rd_sale,3,src/factors/accounting.py:241,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+rd_at,3,src/factors/accounting.py:242,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+niq_su,3,src/factors/accounting.py:248,季（报告期）,8 个季度,8,0,≥7 期、历史 ≥12 季,_meta 可见报告期,会计季度序列,8 季、≥7（JKP）,False,,False,B109
+saleq_su,3,src/factors/accounting.py:249,季（报告期）,8 个季度,8,0,≥7 期、历史 ≥12 季,_meta 可见报告期,会计季度序列,8 季、≥7（JKP）,False,,False,B109
+ni_inc8q,3,src/factors/accounting.py:250,季（报告期）,8 个季度,8,0,8 期齐全,_meta 可见报告期,会计季度序列,8 季（JKP）,False,,False,B109
+f_score,3,src/factors/accounting.py:253,季（PIT 月末）,TTM 对 12 个月前 TTM,12,0,九项输入全非空,当月最后交易日（PIT 截止）,会计,12 个月,False,,False,B109
+qmj_prof,3,src/factors/accounting.py:254,季（PIT 月末）,TTM,4,0,可用分项均值,当月最后交易日（PIT 截止）,会计 TTM,—,False,,False,B109
+capex_abn,3,src/factors/accounting.py:255,季（PIT 月末）,当前 / (12、24、36 个月前均值),36,0,三期都有,当月最后交易日（PIT 截止）,会计,12 / 24 / 36 个月（JKP）,False,,False,B109
+dsale_dinv,3,src/factors/accounting.py:260,季（PIT 月末）,当前 / (12、24 个月前均值),24,0,两期都有,当月最后交易日（PIT 截止）,会计 chg_to_exp,12 / 24 个月（JKP）,False,,False,B109
+dsale_drec,3,src/factors/accounting.py:261,季（PIT 月末）,当前 / (12、24 个月前均值),24,0,两期都有,当月最后交易日（PIT 截止）,会计 chg_to_exp,12 / 24 个月（JKP）,False,,False,B109
+dsale_dsga,3,src/factors/accounting.py:262,季（PIT 月末）,当前 / (12、24 个月前均值),24,0,两期都有,当月最后交易日（PIT 截止）,会计 chg_to_exp,12 / 24 个月（JKP）,False,,False,B109
+cfp,3,src/factors/accounting.py:267,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+fcf_me,3,src/factors/accounting.py:268,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+debt_me,3,src/factors/accounting.py:271,季（PIT 月末）,时点（最近一期）,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,最近一期、18 个月,False,,False,B109
+netdebt_me,3,src/factors/accounting.py:272,季（PIT 月末）,时点（最近一期）,—,0,陈旧度 18 个月,当月最后交易日（PIT 截止）,会计时点,最近一期、18 个月,False,,False,B109
+rd_me,3,src/factors/accounting.py:273,季（PIT 月末）,TTM（4 个季度）,4,0,PIT 面板 18 个月陈旧度闸门,当月最后交易日（PIT 截止）,会计 TTM,TTM、陈旧度 18 个月,False,,False,B109
+ret_60_12,4,src/factors/expansion.py,月,日历月（月末价）,60,12 月,无,月末价,月频动量,月末价、按月,False,2026-12-12 新增（JKP ret_60_12）,False,A58
+resff3_12_1,4,src/factors/expansion.py,月,日历月,36（纳入 t−11 ~ t−1）,1 月,≥24 个月,月末,月频回归,36 个月、≥24（JKP）,False,2026-12-12 新增（JKP resff3_12_1）,False,A58
+resff3_6_1,4,src/factors/expansion.py,月,日历月,36（纳入 t−5 ~ t−1）,1 月,≥24 个月,月末,月频回归,36 个月、≥24（JKP）,False,2026-12-12 新增（JKP resff3_6_1）,False,A58

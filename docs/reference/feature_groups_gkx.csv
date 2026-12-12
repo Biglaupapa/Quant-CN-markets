@@ -12,8 +12,8 @@ beta_smb,3 风险,False,文献,Fama & French (1993) 载荷,FACTORS.md
 rd_me,4 估值与基本面,True,文献,JKP rd_me,JKP对照表（名称对应，定义未逐条核原文）
 ap_beta5,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
 capm_beta,3 风险,False,文献,CAPM β；JKP beta_60m（窗口不同）,FACTORS.md+JKP对照表
-ret_6_0,1 价格趋势,False,文献,JKP ret_6_0,代码[gkx]+JKP对照表
-ret_36_13,1 价格趋势,False,文献,De Bondt & Thaler (1985),代码[gkx]
+ret_6_0,1 价格趋势,False,文献,JKP ret_6_0,代码[gkx]+JKP对照表；2026-12-12 停用
+ret_36_13,1 价格趋势,False,文献,De Bondt & Thaler (1985),代码[gkx]；2026-12-12 停用
 ap_beta2,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
 pb_chg_12,4 估值与基本面,False,框架自定义,PB 12 月变化率（聚源 PB，MRQ 净资产，2026-12 起）,代码docstring
 size,2 流动性,False,文献,市值（Banz 1981；Fama & French 1993）,未记录，本次凭记忆补，待核
@@ -29,7 +29,7 @@ amihud_vwap,2 流动性,False,文献改造,Amihud (2002) 改用 VWAP 日收益�
 turn_std_21,2 流动性,False,文献,"Chordia, Subrahmanyam & Anshuman (2001)",代码docstring
 ivol,3 风险,False,文献,特质波动率（FF3 残差）；对照表映射 JKP ivol_capm_252d，口径不同,FACTORS.md+JKP对照表
 rd_at,4 估值与基本面,True,框架自定义,研发/总资产,不在 JKP 对照清单；未记录，本次凭记忆补，待核
-sale_inv,4 估值与基本面,True,框架自定义,存货周转率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
+inv_turnover,4 估值与基本面,True,文献,JKP inv_turnover（accounting_chars.sas:823）,JKP inv_turnover = cogs / mean_year(invt)，2026-12-12 核对；原名 sale_inv（2026-12-12 改名）
 turnover_20_ff,2 流动性,False,文献改造,turnover_20 改自由流通口径（聚源）,代码docstring
 sale_rec,4 估值与基本面,True,框架自定义,应收周转率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 ap_beta4,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
@@ -43,7 +43,7 @@ ret_6_1,1 价格趋势,False,文献,JKP ret_6_1,代码[gkx]+JKP对照表
 ap_beta3,3 风险,False,文献,Acharya & Pedersen (2005),FACTORS.md
 rd_sale,4 估值与基本面,True,文献,JKP rd_sale,JKP对照表（名称对应，定义未逐条核原文）
 age,2 流动性,False,文献,JKP age,代码[gkx]+JKP对照表
-ret_2_1,1 价格趋势,False,文献,JKP ret_2_1,代码[gkx]
+ret_2_1,1 价格趋势,False,文献,无参考（JKP / GKX / CZ / Qlib 均无；原记 JKP ret_2_1 有误）,代码[gkx]；2026-12-12 停用
 qmj_prof,4 估值与基本面,True,文献,JKP qmj_prof,JKP对照表（名称对应，定义未逐条核原文）
 niq_su,4 估值与基本面,True,文献,JKP niq_su,JKP对照表（名称对应，定义未逐条核原文）
 ocf_ni,4 估值与基本面,True,框架自定义,经营现金流/净利,不在 JKP 对照清单；未记录，本次凭记忆补，待核
@@ -54,11 +54,11 @@ rvol_21,3 风险,False,文献,JKP rvol_21d,代码[gkx]+JKP对照表
 pi_nix,4 估值与基本面,True,文献,JKP pi_nix,JKP对照表（名称对应，定义未逐条核原文）
 netmargin,4 估值与基本面,True,框架自定义,净利率,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 ret_9_1,1 价格趋势,False,文献,JKP ret_9_1,代码[gkx]+JKP对照表
-volatility_30,3 风险,False,文献改造,已实现波动率，30 日窗口（同 JKP rvol_21d 构造）,未记录，本次凭记忆补，待核
+volatility_30,3 风险,False,文献改造,已实现波动率，30 日窗口（同 JKP rvol_21d 构造）,未记录，本次凭记忆补，待核；2026-12-12 停用
 gp_at,4 估值与基本面,True,文献,毛利/总资产（Novy-Marx 2013 GPA；JKP 清单为 gp_bev）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 debt_me,4 估值与基本面,True,文献,JKP debt_me,JKP对照表（名称对应，定义未逐条核原文）
 ebit_sale,4 估值与基本面,True,文献,JKP ebit_sale,JKP对照表（名称对应，定义未逐条核原文）
-taccruals_ni,4 估值与基本面,True,文献,JKP taccruals_ni,JKP对照表（名称对应，定义未逐条核原文）
+oaccruals_ni,4 估值与基本面,True,文献,JKP oaccruals_ni（accounting_chars.sas:762）,JKP对照表（名称对应，定义未逐条核原文）；原名 taccruals_ni（2026-12-12 改名）
 turnover_20_neutral,2 流动性,False,文献改造,turnover_20 + 流通市值中性化,代码docstring
 fcf_me,4 估值与基本面,True,文献,自由现金流/市值（JKP fcf_me，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 high_low_range,2 流动性,False,框架自定义,日内振幅均值，与 cs_spread 同源不做价差推断,代码docstring
@@ -75,7 +75,7 @@ cs_spread,2 流动性,False,文献,Corwin & Schultz (2012),代码docstring+FACTO
 pe_ttm,4 估值与基本面,False,文献改造,JKP ni_me 的倒数形式（Choice PETTM）,未记录，本次凭记忆补，待核
 sale_gr1,4 估值与基本面,True,文献,JKP sale_gr1,JKP对照表（名称对应，定义未逐条核原文）
 ev_ebitda,4 估值与基本面,False,数据商定义,聚源 EVToEBITDA（2026-12-11 起；EBITDA 为最近年报；概念近 JKP ebitda_mev 的倒数）,代码docstring
-niq_at,4 估值与基本面,True,文献,JKP niq_at,JKP对照表（名称对应，定义未逐条核原文）
+ni_at,4 估值与基本面,True,文献,JKP ni_at（accounting_chars.sas:725）,JKP对照表（名称对应，定义未逐条核原文）；原名 niq_at（2026-12-12 改名）
 pe1,4 估值与基本面,False,数据商定义,聚源 PELYR（最近年报静态，2026-12 起；原 Choice PE）,代码docstring
 ep,4 估值与基本面,False,文献,JKP ni_me,代码[gkx]+JKP对照表
 cfp,4 估值与基本面,True,文献,经营现金流/市值（JKP ocf_me，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
@@ -86,7 +86,7 @@ at_gr1,4 估值与基本面,True,文献,JKP at_gr1,JKP对照表（名称对应�
 overnight_ret,1 价格趋势,False,框架自定义,"隔夜收益月均（相关文献如 Lou, Polk & Skouras 2019）",未记录，本次凭记忆补，待核
 tax_gr1a,4 估值与基本面,True,文献,JKP tax_gr1a,JKP对照表（名称对应，定义未逐条核原文）
 be_gr1a,4 估值与基本面,True,文献,JKP be_gr1a,JKP对照表（名称对应，定义未逐条核原文）
-debt_gr1,4 估值与基本面,True,文献,JKP debt_gr1,JKP对照表（名称对应，定义未逐条核原文）
+lt_gr1,4 估值与基本面,True,文献,JKP lt_gr1（accounting_chars.sas:10、663；char_macros.sas:333-335）,JKP对照表（名称对应，定义未逐条核原文）；原名 debt_gr1（2026-12-12 改名）
 cash_at,4 估值与基本面,True,文献,现金/总资产（JKP 有同名，待核）,不在 JKP 对照清单；未记录，本次凭记忆补，待核
 dsale_dsga,4 估值与基本面,True,文献,JKP dsale_dsga,JKP对照表（名称对应，定义未逐条核原文）
 netdebt_me,4 估值与基本面,True,文献,JKP netdebt_me,JKP对照表（名称对应，定义未逐条核原文）
@@ -115,3 +115,6 @@ ncfp_ttm,4 估值与基本面,False,数据商定义,聚源 PCFSTTM（市现率�
 pe_rev_cagr3y,4 估值与基本面,False,数据商定义,聚源 PETTMToORRate（PE TTM ÷ 营收三年复合增速）,代码docstring；Database 登记表 §四
 dy_cal_lyr,4 估值与基本面,False,数据商定义,聚源 DividendRatioLYR（上一日历年按除息日）,代码docstring；Database 登记表 §四
 seasonality,1 价格趋势,False,文献,JKP seas_6_10an,Heston-Sadka (2008)；2026-12-12 补入（核对 P8）
+ret_60_12,1 价格趋势,False,文献,JKP ret_60_12,market_chars.sas:164-169；2026-12-12 新增
+resff3_12_1,1 价格趋势,False,文献,JKP resff3_12_1（Blitz-Huij-Martens 2011）,market_chars.sas:273-353；2026-12-12 新增
+resff3_6_1,1 价格趋势,False,文献,JKP resff3_6_1,market_chars.sas:273-353；2026-12-12 新增

@@ -53,7 +53,7 @@ ROLL_TARGET = "multi_factor_equal"             # 滚动曲线针对的因子（�
 FACTOR_DIRECTIONS = {
     "reversal_20": -1, "momentum_12_1": -1, "turnover_20": -1, "turnover_20_neutral": -1,
     "amihud": +1, "amihud_neutral": +1, "amihud_zero_adj": +1, "amihud_zero_adj_neutral": +1,
-    "cs_spread": -1, "roll_spread": -1, "overnight_ret": +1, "volatility_30": -1,
+    "cs_spread": -1, "roll_spread": -1, "overnight_ret": +1, "volatility_30": -1, "rvol_21": -1,
     "pb": -1, "bm": +1, "pe_ttm": -1, "pe1": -1, "dividend_yield": +1,
     "size": -1, "size2": -1, "net_profit_yoy": +1,
     "ps_ttm": -1, "ev_ebitda": -1, "est_pe_ftm": -1, "est_peg": +1, "ev2_neutral": -1,

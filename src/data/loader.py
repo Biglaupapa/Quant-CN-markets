@@ -319,7 +319,8 @@ def to_monthly(df: pd.DataFrame, method: str = "last") -> pd.DataFrame:
     df : pd.DataFrame
         日度数据，index=DatetimeIndex
     method : str
-        采样方法："last"（月末值）| "mean"（月均值）| "sum"（月加总）
+        采样方法："last"（当月最后一个有值交易日的值，逐列回退）| "eom"（当月最后交易日的值，不回退）
+        | "mean"（月均值）| "sum"（月加总）
 
     Returns
     -------
@@ -329,6 +330,14 @@ def to_monthly(df: pd.DataFrame, method: str = "last") -> pd.DataFrame:
     """
     if method == "last":
         return df.resample("ME").last()
+    elif method == "eom":
+        # 当月最后交易日（df 索引的当月最后一行）的值；该日为空即为空，不回退到月内更早日。
+        # 窗口规范（2026-12-12）统一的日频窗口终点。标签同 resample("ME")（日历月末）。
+        per = df.index.to_period("M")
+        last = pd.Series(df.index, index=df.index).groupby(per).max()
+        out = df.loc[last.to_numpy()]
+        out.index = pd.DatetimeIndex(last.index.to_timestamp(how="end").normalize())
+        return out
     elif method == "mean":
         return df.resample("ME").mean()
     elif method == "sum":
