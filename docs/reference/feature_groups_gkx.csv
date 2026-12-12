@@ -114,3 +114,4 @@ cfp_fwd_hist,4 估值与基本面,False,数据商定义,聚源 ForwardPCFHR（�
 ncfp_ttm,4 估值与基本面,False,数据商定义,聚源 PCFSTTM（市现率，现金净增加额 TTM）取倒数,代码docstring；Database 登记表 §四
 pe_rev_cagr3y,4 估值与基本面,False,数据商定义,聚源 PETTMToORRate（PE TTM ÷ 营收三年复合增速）,代码docstring；Database 登记表 §四
 dy_cal_lyr,4 估值与基本面,False,数据商定义,聚源 DividendRatioLYR（上一日历年按除息日）,代码docstring；Database 登记表 §四
+seasonality,1 价格趋势,False,文献,JKP seas_6_10an,Heston-Sadka (2008)；2026-12-12 补入（核对 P8）

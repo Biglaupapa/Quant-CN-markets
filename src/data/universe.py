@@ -13,6 +13,7 @@
 # 滚动窗口内最少 MIN_ROLLING_VALID_DAYS 个有效日由各因子内部控制。
 # =============================================================================
 
+import functools
 import pandas as pd
 import numpy as np
 from typing import Optional
@@ -249,6 +250,29 @@ def build_investable_mask(
 # -----------------------------------------------------------------------------
 # 港股专用：生成可投资掩码（仅依赖 close_adj）
 # -----------------------------------------------------------------------------
+
+@functools.lru_cache(maxsize=1)
+def _month_any_investable() -> pd.DataFrame:
+    """月度：当月是否至少有一个可投资交易日（逐日清洗掩码按月取 max）。lru_cache 便于依赖追踪逐因子清缓存。"""
+    return build_investable_mask(freq="D").resample("ME").max()
+
+
+def mask_months_without_investable_day(factor: pd.DataFrame) -> pd.DataFrame:
+    """月度因子输出统一掩码（核对 P5 / S3-A405，hub 12-12 裁定）：**当月没有任何可投资交易日**
+    （逐日清洗掩码：有成交、非 ST、上市 ≥ 60 日）的格子置空。
+
+    与会计块（`_align` 套月末掩码）和 `zero_trades_252` 一致的目的：全月停牌、ST、已退市的股票不再带着
+    滚动窗口 / 跳月动量的残值进入全截面去极值与标准化。不用月末掩码，以免月末一天停牌就丢掉当月值。
+    掩码按全样本逐日掩码一次算好（与 start / end 无关），按因子的月末索引与列对齐；
+    只对 A 股代码生效（港股列原样返回）。组建池内的值不受影响（组建池要求月末有成交、非 ST、上市满 6 个月）。
+    """
+    if factor is None or factor.empty:
+        return factor
+    if not any(str(c).endswith((".SH", ".SZ", ".BJ")) for c in factor.columns[:50]):
+        return factor
+    m = _month_any_investable().reindex(index=factor.index, columns=factor.columns).fillna(False).astype(bool)
+    return factor.where(m)
+
 
 def build_investable_mask_hk(
     start: Optional[str] = None,

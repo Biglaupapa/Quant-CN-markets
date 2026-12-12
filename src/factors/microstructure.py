@@ -54,7 +54,8 @@ from sklearn.linear_model import LinearRegression
 log = logging.getLogger(__name__)
 
 from src.data.loader import load_data, load_data_hk, to_monthly
-from src.data.universe import apply_universe, build_investable_mask, build_investable_mask_hk
+from src.data.universe import (apply_universe, build_investable_mask, build_investable_mask_hk,
+                               mask_months_without_investable_day)
 from src.factors.base import preprocess, winsorize, standardize
 from src.config.settings import (
     REVERSAL_WINDOW,
@@ -89,6 +90,11 @@ _OPEN  = "open_adj"  if USE_ADJ_PRICE else "open"
 # =============================================================================
 # 市场路由辅助函数
 # =============================================================================
+
+def _pp(factor, **kw):
+    """月度输出：先置空「当月无任何可投资交易日」的格子（P5），再 `preprocess`。"""
+    return preprocess(mask_months_without_investable_day(factor), **kw)
+
 
 def _get_market_loaders(market: str):
     """
@@ -222,7 +228,7 @@ def calc_reversal_20(
 
     # 月末采样
     factor = to_monthly(ret20, method="last")
-    return preprocess(factor)
+    return _pp(factor)
 
 
 # -----------------------------------------------------------------------------
@@ -252,7 +258,7 @@ def calc_momentum_12_1(
 
     # 12-1 动量
     factor = close_m.shift(MOMENTUM_SKIP) / close_m.shift(MOMENTUM_LONG) - 1
-    return preprocess(factor)
+    return _pp(factor)
 
 
 # -----------------------------------------------------------------------------
@@ -309,7 +315,7 @@ def calc_turnover_20(
     factor_m, _ = _calc_turnover_20_raw(start, end, market=market)
     if factor_m is None:
         return pd.DataFrame()
-    return preprocess(factor_m)
+    return _pp(factor_m)
 
 
 def calc_turnover_20_neutral(
@@ -330,9 +336,9 @@ def calc_turnover_20_neutral(
     log_mktcap = _get_log_mktcap(start, end, mask, use_field="neg_market_value")
     if log_mktcap is None:
         warnings.warn("[microstructure] calc_turnover_20_neutral: 无法获取流通市值，退化为无中性化版本")
-        return preprocess(factor_m)
+        return _pp(factor_m)
 
-    return preprocess(factor_m, neutralize="size", log_mktcap=log_mktcap)
+    return _pp(factor_m, neutralize="size", log_mktcap=log_mktcap)
 
 
 def calc_turnover_20_ff(
@@ -346,7 +352,7 @@ def calc_turnover_20_ff(
     factor_m, _ = _calc_turnover_20_raw(start, end, market="A", field="turn_ff")
     if factor_m is None:
         return pd.DataFrame()
-    return preprocess(factor_m)
+    return _pp(factor_m)
 
 
 def calc_turnover_20_ff_neutral(
@@ -365,9 +371,9 @@ def calc_turnover_20_ff_neutral(
     log_mktcap = _get_log_mktcap(start, end, mask, use_field="neg_market_value")
     if log_mktcap is None:
         warnings.warn("[microstructure] calc_turnover_20_ff_neutral: 无法获取流通市值，退化为无中性化版本")
-        return preprocess(factor_m)
+        return _pp(factor_m)
 
-    return preprocess(factor_m, neutralize="size", log_mktcap=log_mktcap)
+    return _pp(factor_m, neutralize="size", log_mktcap=log_mktcap)
 
 
 # -----------------------------------------------------------------------------
@@ -456,7 +462,7 @@ def calc_amihud(
     factor, _ = _calc_amihud_factor(start, end, market=market)
     if factor is None:
         return pd.DataFrame()
-    return preprocess(factor)
+    return _pp(factor)
 
 
 def calc_amihud_neutral(
@@ -477,9 +483,9 @@ def calc_amihud_neutral(
     log_mktcap = _get_log_mktcap(start, end, mask, use_field="neg_market_value")
     if log_mktcap is None:
         warnings.warn("[microstructure] calc_amihud_neutral: 无法获取流通市值，退化为无中性化版本")
-        return preprocess(factor)
+        return _pp(factor)
 
-    return preprocess(factor, neutralize="size", log_mktcap=log_mktcap)
+    return _pp(factor, neutralize="size", log_mktcap=log_mktcap)
 
 
 # -----------------------------------------------------------------------------
@@ -544,7 +550,7 @@ def calc_amihud_zero_adj(
     factor, _ = _calc_amihud_zero_adj_factor(start, end)
     if factor is None:
         return pd.DataFrame()
-    return preprocess(factor)
+    return _pp(factor)
 
 
 def calc_amihud_zero_adj_neutral(
@@ -563,9 +569,9 @@ def calc_amihud_zero_adj_neutral(
     log_mktcap = _get_log_mktcap(start, end, mask, use_field="neg_market_value")
     if log_mktcap is None:
         warnings.warn("[microstructure] calc_amihud_zero_adj_neutral: 无法获取流通市值，退化为无中性化版本")
-        return preprocess(factor)
+        return _pp(factor)
 
-    return preprocess(factor, neutralize="size", log_mktcap=log_mktcap)
+    return _pp(factor, neutralize="size", log_mktcap=log_mktcap)
 
 
 # -----------------------------------------------------------------------------
@@ -650,7 +656,7 @@ def calc_cs_spread(
 
     factor = pd.DataFrame(frames, index=pd.DatetimeIndex(dates))
 
-    return preprocess(factor)
+    return _pp(factor)
 
 
 # -----------------------------------------------------------------------------
@@ -736,7 +742,7 @@ def calc_roll_spread(
 
     factor = pd.DataFrame(frames, index=pd.DatetimeIndex(dates))
 
-    return preprocess(factor)
+    return _pp(factor)
 
 
 # -----------------------------------------------------------------------------
@@ -769,7 +775,7 @@ def calc_overnight_ret(
     overnight = apply_universe(overnight, mask)
 
     factor = to_monthly(overnight, method="mean")
-    return preprocess(factor)
+    return _pp(factor)
 
 
 # -----------------------------------------------------------------------------
@@ -799,7 +805,7 @@ def calc_volatility_30(
     vol_30  = ret.rolling(window=VOLATILITY_WINDOW, min_periods=MIN_ROLLING_VALID_DAYS).std()   # 同上（#15）
 
     factor = to_monthly(vol_30, method="last")
-    return preprocess(factor)
+    return _pp(factor)
 
 
 # =============================================================================
@@ -976,7 +982,7 @@ def _calc_ps_gamma(start: Optional[str] = None,
     gamma = _ps_gamma_raw(start=start, end=end)
     if gamma.empty:
         return pd.DataFrame()
-    return preprocess(gamma)
+    return _pp(gamma)
 
 
 def _calc_ps_liq_beta(start: Optional[str] = None,
@@ -1050,7 +1056,7 @@ def _calc_ps_liq_beta(start: Optional[str] = None,
 
     if not dates:
         return pd.DataFrame()
-    return preprocess(pd.DataFrame(rows, index=pd.DatetimeIndex(dates)))
+    return _pp(pd.DataFrame(rows, index=pd.DatetimeIndex(dates)))
 
 
 def _ap_market_return(close: pd.DataFrame, mv: pd.DataFrame) -> pd.Series:
@@ -1185,7 +1191,7 @@ def _make_ap_beta_getter(key: str):
         res = _ap_betas_raw(start=start, end=end)
         if not res or key not in res:
             return pd.DataFrame()
-        return preprocess(res[key])
+        return _pp(res[key])
     _f.__name__ = f"_calc_{key}"
     _f.__doc__ = f"Acharya-Pedersen (2005) {key}（参照实现版，非原文复现），36 月滚动。见 _ap_betas_raw。"
     return _f
@@ -1261,7 +1267,7 @@ def _calc_capm_beta(start: Optional[str] = None,
 
     if not dates:
         return pd.DataFrame()
-    return preprocess(pd.DataFrame(rows, index=pd.DatetimeIndex(dates)))
+    return _pp(pd.DataFrame(rows, index=pd.DatetimeIndex(dates)))
 
 
 def _rolling_ff3_ols(ret_excess: pd.DataFrame,
@@ -1401,7 +1407,7 @@ def _calc_ivol(start: Optional[str] = None, end: Optional[str] = None) -> pd.Dat
     res = _ff3_rolling_result(start=start, end=end)
     if not res:
         return pd.DataFrame()
-    return preprocess(res['ivol'])
+    return _pp(res['ivol'])
 
 
 def _calc_ff3_betas(start: Optional[str] = None, end: Optional[str] = None) -> pd.DataFrame:
@@ -1415,7 +1421,7 @@ def _calc_ff3_betas(start: Optional[str] = None, end: Optional[str] = None) -> p
     res = _ff3_rolling_result(start=start, end=end)
     if not res:
         return pd.DataFrame()
-    return preprocess(res['beta_mkt'])
+    return _pp(res['beta_mkt'])
 
 
 def _calc_beta_smb(start: Optional[str] = None,
@@ -1435,7 +1441,7 @@ def _calc_beta_smb(start: Optional[str] = None,
     res = _ff3_rolling_result(start=start, end=end)
     if not res:
         return pd.DataFrame()
-    return preprocess(res['beta_smb'])
+    return _pp(res['beta_smb'])
 
 
 def _calc_beta_hml(start: Optional[str] = None,
@@ -1452,6 +1458,6 @@ def _calc_beta_hml(start: Optional[str] = None,
     res = _ff3_rolling_result(start=start, end=end)
     if not res:
         return pd.DataFrame()
-    return preprocess(res['beta_hml'])
+    return _pp(res['beta_hml'])
 
 

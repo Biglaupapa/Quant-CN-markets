@@ -2,7 +2,7 @@
 # factors/expansion.py
 # 特征扩充因子库（2026-08-18 新建）
 #
-# 目的：为机器学习面板准备足够宽的特征集。现有 37 个因子对 GBRT/RF 偏窄——
+# 目的：为机器学习面板准备足够宽的特征集（建模块时已有 37 个因子，对 GBRT/RF 偏窄——
 # 树模型的价值在于特征间的非线性交互，特征数不足则交互空间撑不起来。
 #
 # 入选标准（用户 2026-08-18 定）：
@@ -12,7 +12,8 @@
 #      财报数据优先，没有就暂时不做，避免损害数据质量。
 #   4. 不做行业中性化的第二套特征（相关性过高，对树模型是冗余噪音）
 #
-# 因此本模块只含**纯量价 / 成交**衍生的特征，不含任何基本面增长类。
+# 因此本模块以**量价 / 成交**衍生特征为主，另含 4 个对已有估值比率的变换（`ep`、`ep_lsy`、`sp`、`pb_chg_12`），
+# 不含任何基本面增长类。月度输出统一经 `_pp`：先置空当月无可投资交易日的格子（核对 P5），再 preprocess。
 # 缺口清单（约 45 个需财报明细的特征）见 FACTORS.md。
 #
 # 数据来源标注：
@@ -26,9 +27,9 @@ from typing import Optional
 import logging
 
 from src.data.loader import load_data, to_monthly
-from src.data.universe import apply_universe, build_investable_mask
+from src.data.universe import apply_universe, build_investable_mask, mask_months_without_investable_day
 from src.factors.base import preprocess
-from src.config.settings import USE_ADJ_PRICE, MIN_ROLLING_VALID_DAYS
+from src.config.settings import USE_ADJ_PRICE, MIN_ROLLING_VALID_DAYS, MIN_STOCK_OBS, CAPM_BETA_WINDOW
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,11 @@ _CLOSE = "close_adj" if USE_ADJ_PRICE else "close"
 # 内部工具
 # =============================================================================
 
+def _pp(factor, **kw):
+    """月度输出：先置空「当月无任何可投资交易日」的格子（P5），再 `preprocess`。"""
+    return preprocess(mask_months_without_investable_day(factor), **kw)
+
+
 def _monthly_close(start: Optional[str], end: Optional[str]) -> pd.DataFrame:
     """月度后复权收盘价（已过滤股票池）。动量族共用。"""
     close = load_data([_CLOSE], start=start, end=end)[_CLOSE]
@@ -47,17 +53,23 @@ def _monthly_close(start: Optional[str], end: Optional[str]) -> pd.DataFrame:
 
 
 def _daily_ret(start: Optional[str], end: Optional[str]) -> pd.DataFrame:
-    """日度收益率（已过滤股票池）。波动族共用。"""
+    """日度收益率（已过滤股票池）。波动族共用。
+
+    2026-12-12（核对 P3 / S3-Q403，hub 裁定）：改用第 1 批 M1 甲类口径——日收益只在有成交日算、分母为上一个
+    有成交日收盘、**保留复牌首日**（受 `settings.RESUME_RETURN_MAX_GAP` 敏感性开关控制），再套逐日清洗掩码。
+    原为「掩码后 pct_change」，复牌首日（前一日为空）一律为空。
+    """
+    from src.factors.microstructure import _traded_returns
     close = load_data([_CLOSE], start=start, end=end)[_CLOSE]
     mask = build_investable_mask(start=start, end=end, freq="D")
-    return apply_universe(close, mask).pct_change()
+    return apply_universe(_traded_returns(close, start, end, keep_resume=True), mask)
 
 
 def _mom(start: Optional[str], end: Optional[str],
          long_m: int, skip_m: int) -> pd.DataFrame:
     """通用动量：P_{t-skip} / P_{t-long} − 1。"""
     c = _monthly_close(start, end)
-    return preprocess(c.shift(skip_m) / c.shift(long_m) - 1)
+    return _pp(c.shift(skip_m) / c.shift(long_m) - 1)
 
 
 # =============================================================================
@@ -106,19 +118,21 @@ def calc_ret_36_13(start=None, end=None) -> pd.DataFrame:
 
 def calc_seasonality(start=None, end=None) -> pd.DataFrame:
     """
-    [gkx] seas_6_10na：季节性动量（Heston-Sadka 2008）。
+    [gkx] seas_6_10an：季节性动量（Heston-Sadka 2008；JKP `seas_6_10an` = 同日历月，`na` 才是非同月）。
 
-    取过去第 6~10 年中**同一日历月**的平均收益。A 股有明显的日历效应
+    取过去第 6~10 年中与**持有月 t+1 同一日历月**的平均收益。A 股有明显的日历效应
     （春节前后、年报季），该特征捕捉「某只股票在某个月份系统性表现好」。
 
-    实现：月度收益按 lag 72/84/.../120 个月（6~10 年）取均值。
+    实现：月度收益按 lag 71/83/.../119 个月取均值（JKP `char_macros.sas:310-312`，lag = 12i − 1），
+    **5 年都要有值**（JKP 逐项相加、任一缺失即缺失）。
+    2026-12-12（核对 P2 / S3-Q402）：原为 lag 72…120，取的是组建月 t 的同月，错一个月。
     """
     c = _monthly_close(start, end)
-    ret_m = c.pct_change()
-    lags = [12 * y for y in range(6, 11)]          # 72, 84, 96, 108, 120
+    ret_m = c.pct_change(fill_method=None)
+    lags = [12 * y - 1 for y in range(6, 11)]      # 71, 83, 95, 107, 119
     stack = [ret_m.shift(l) for l in lags]
     seas = sum(stack) / len(stack)
-    return preprocess(seas)
+    return _pp(seas)
 
 
 def calc_prc_high_252(start=None, end=None) -> pd.DataFrame:
@@ -136,7 +150,7 @@ def calc_prc_high_252(start=None, end=None) -> pd.DataFrame:
 
     high_252 = close.rolling(252, min_periods=120).max()
     ratio = close / high_252.where(high_252 > 0)
-    return preprocess(to_monthly(ratio, method="last"))
+    return _pp(to_monthly(ratio, method="last"))
 
 
 # =============================================================================
@@ -146,9 +160,10 @@ def calc_prc_high_252(start=None, end=None) -> pd.DataFrame:
 def _rvol(start, end, window: int) -> pd.DataFrame:
     """已实现波动率：日收益滚动标准差，年化。"""
     ret = _daily_ret(start, end)
-    vol = ret.rolling(window, min_periods=max(MIN_ROLLING_VALID_DAYS,
-                                              window // 3)).std() * np.sqrt(252)
-    return preprocess(to_monthly(vol, method="last"))
+    # 最少观测：长窗口（≥ 240 日）至少 MIN_STOCK_OBS(=120)，与 capm_beta / prc_high_252 一致（核对 P6，原为 window // 3 = 84）
+    mp = MIN_STOCK_OBS if window >= CAPM_BETA_WINDOW else max(MIN_ROLLING_VALID_DAYS, window // 3)
+    vol = ret.rolling(window, min_periods=mp).std() * np.sqrt(252)
+    return _pp(to_monthly(vol, method="last"))
 
 
 def calc_rvol_21(start=None, end=None) -> pd.DataFrame:
@@ -171,7 +186,7 @@ def calc_rmax1_21(start=None, end=None) -> pd.DataFrame:
     """
     ret = _daily_ret(start, end)
     rmax = ret.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).max()
-    return preprocess(to_monthly(rmax, method="last"))
+    return _pp(to_monthly(rmax, method="last"))
 
 
 def calc_rmax5_21(start=None, end=None) -> pd.DataFrame:
@@ -179,7 +194,7 @@ def calc_rmax5_21(start=None, end=None) -> pd.DataFrame:
     ret = _daily_ret(start, end)
     rmax5 = _rolling_topk_mean(ret, window=21, k=5,
                                min_periods=max(MIN_ROLLING_VALID_DAYS, 5))
-    return preprocess(to_monthly(rmax5, method="last"))
+    return _pp(to_monthly(rmax5, method="last"))
 
 
 def _rolling_topk_mean(df: pd.DataFrame, window: int, k: int,
@@ -213,16 +228,46 @@ def _rolling_topk_mean(df: pd.DataFrame, window: int, k: int,
     return pd.DataFrame(out, index=df.index, columns=df.columns)
 
 
+def _rolling_skew(df: pd.DataFrame, window: int, min_periods: int, chunk: int = 250) -> pd.DataFrame:
+    """
+    滚动样本偏度（与 pandas `rolling().skew()` 同一公式：调整的 Fisher-Pearson G1 =
+    √(n(n−1)) / (n−2) · m3 / m2^1.5，m_k 为窗口内非空值的 k 阶中心矩，n ≥ min_periods 且 m2 > 0 才出值），
+    **逐窗口无状态计算**。
+
+    为什么不用 pandas：pandas 3.0.3 的 `rolling().skew()` 用增量状态，某列一旦出现连续 ≥ window−1 个 NaN
+    （停牌 ≥ 19 日等），此后该列偏度**永久为 NaN**（核对 P1 / S3-A401；`kurt` / `std` 无此问题）。
+    """
+    from numpy.lib.stride_tricks import sliding_window_view
+    vals = df.to_numpy(dtype=float)
+    n, m = vals.shape
+    padded = np.vstack([np.full((window - 1, m), np.nan), vals])
+    win = sliding_window_view(padded, window, axis=0)          # (n, m, window)
+    out = np.full((n, m), np.nan)
+    for s in range(0, n, chunk):
+        w = win[s:s + chunk]
+        ok = ~np.isnan(w)
+        cnt = ok.sum(axis=-1).astype(float)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mu = np.where(ok, w, 0.0).sum(axis=-1) / cnt
+            d = np.where(ok, w - mu[..., None], 0.0)
+            m2 = (d ** 2).sum(axis=-1) / cnt
+            m3 = (d ** 3).sum(axis=-1) / cnt
+            g1 = np.sqrt(cnt * (cnt - 1)) / (cnt - 2) * m3 / m2 ** 1.5
+        g1[(cnt < min_periods) | ~(m2 > 0)] = np.nan
+        out[s:s + chunk] = g1
+    return pd.DataFrame(out, index=df.index, columns=df.columns)
+
+
 def calc_skew_21(start=None, end=None) -> pd.DataFrame:
     """
-    特质偏度（21 日日收益偏度）。
+    已实现偏度（21 日**总**日收益偏度，不是 FF3 残差的特质偏度；JKP `rskew_21d`）。
 
     负偏度 = 崩盘风险高。文献上高偏度（右偏，彩票型）→ 后续收益低，
-    与 MAX effect 同源但度量不同。
+    与 MAX effect 同源但度量不同。2026-12-12 起用 `_rolling_skew`（核对 P1）。
     """
     ret = _daily_ret(start, end)
-    sk = ret.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).skew()
-    return preprocess(to_monthly(sk, method="last"))
+    sk = _rolling_skew(ret, window=21, min_periods=MIN_ROLLING_VALID_DAYS)
+    return _pp(to_monthly(sk, method="last"))
 
 
 # =============================================================================
@@ -291,7 +336,7 @@ def calc_zero_trades_252(start=None, end=None) -> pd.DataFrame:
     mask_m = to_monthly(build_investable_mask(start=start, end=end, freq="D"),
                         method="last")
     lm_m = lm_m.where(mask_m.reindex_like(lm_m).fillna(False).astype(bool))
-    return preprocess(lm_m)
+    return _pp(lm_m)
 
 
 def calc_dolvol_126(start=None, end=None) -> pd.DataFrame:
@@ -307,7 +352,7 @@ def calc_dolvol_126(start=None, end=None) -> pd.DataFrame:
     amt = apply_universe(amt, mask)
 
     dv = amt.rolling(126, min_periods=60).mean()
-    return preprocess(to_monthly(np.log(dv.where(dv > 0)), method="last"))
+    return _pp(to_monthly(np.log(dv.where(dv > 0)), method="last"))
 
 
 def calc_turn_std_21(start=None, end=None) -> pd.DataFrame:
@@ -324,7 +369,7 @@ def calc_turn_std_21(start=None, end=None) -> pd.DataFrame:
     m = turn.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).mean()
     s = turn.rolling(21, min_periods=MIN_ROLLING_VALID_DAYS).std()
     cv = s / m.where(m > 0)
-    return preprocess(to_monthly(cv, method="last"))
+    return _pp(to_monthly(cv, method="last"))
 
 
 def calc_close_vwap_dev(start=None, end=None) -> pd.DataFrame:
@@ -354,7 +399,10 @@ def calc_close_vwap_dev(start=None, end=None) -> pd.DataFrame:
     vwap = apply_universe(vwap, mask)
 
     dev = close / vwap.where(vwap > 0) - 1
-    return preprocess(to_monthly(dev, method="mean"))
+    g = dev.resample("ME")
+    out = g.mean()
+    out[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan        # 月内有效日 ≥ 10（核对 P6，与 amihud 一致）
+    return _pp(out)
 
 
 def calc_amihud_vwap(start=None, end=None) -> pd.DataFrame:
@@ -371,15 +419,18 @@ def calc_amihud_vwap(start=None, end=None) -> pd.DataFrame:
         log.warning("[amihud_vwap] 缺少 vwap_adj 或 amt 数据")
         return pd.DataFrame()
 
+    from src.factors.microstructure import _traded_returns
     mask = build_investable_mask(start=start, end=end, freq="D")
-    vwap = apply_universe(vwap, mask)
+    # M1 甲类（核对 P3）：VWAP 日收益只在有成交日算、保留复牌首日，再套逐日掩码
+    ret = apply_universe(_traded_returns(vwap, start, end, keep_resume=True), mask)
     amt = apply_universe(amt, mask)
 
-    ret = vwap.pct_change()
     with np.errstate(divide="ignore", invalid="ignore"):
         illiq = (ret.abs() / amt.where(amt > 0)) * 1e5
-    m = to_monthly(illiq, method="mean")
-    return preprocess(np.log(m.where(m > 0)))
+    g = illiq.resample("ME")
+    m = g.mean()
+    m[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan          # 月内有效日 ≥ 10（核对 P6）
+    return _pp(np.log(m.where(m > 0)))
 
 
 def calc_high_low_range(start=None, end=None) -> pd.DataFrame:
@@ -400,7 +451,10 @@ def calc_high_low_range(start=None, end=None) -> pd.DataFrame:
     high, low, close = (apply_universe(x, mask) for x in (high, low, close))
 
     rng = (high - low) / close.where(close > 0)
-    return preprocess(to_monthly(rng, method="mean"))
+    g = rng.resample("ME")
+    out = g.mean()
+    out[g.count() < MIN_ROLLING_VALID_DAYS] = np.nan        # 月内有效日 ≥ 10（核对 P6）
+    return _pp(out)
 
 
 # =============================================================================
@@ -408,12 +462,11 @@ def calc_high_low_range(start=None, end=None) -> pd.DataFrame:
 #
 # 注：这里**只用原始下载字段**，不做估值反推。
 # `chcsho_12m`（总股本变动）需由 MV/close 反推总股本，属反推法，故不做。
-# `float_shares` 是 Choice 原始字段（LIQSHARE），其变化率合法。
 # =============================================================================
 
 def calc_age(start=None, end=None) -> pd.DataFrame:
     """
-    [gkx] age：上市年限（log(上市交易日数)）。
+    [gkx] age：上市年限（log(上市**交易日**数)；JKP `age` 为上市月数，单调等价、尺度不同）。
 
     次新股有明显的估值溢价与高波动。虽然股票池已剔除上市 <60 日的，
     但 1~3 年的次新股仍与老股行为不同，该特征让模型能区分。
@@ -426,7 +479,7 @@ def calc_age(start=None, end=None) -> pd.DataFrame:
 
     mask = build_investable_mask(start=start, end=end, freq="D")
     ld = apply_universe(ld, mask)
-    return preprocess(to_monthly(np.log(ld.where(ld > 0)), method="last"))
+    return _pp(to_monthly(np.log(ld.where(ld > 0)), method="last"))
 
 
 # =============================================================================
@@ -443,9 +496,10 @@ def _inv_ratio(field: str, start, end, name: str) -> pd.DataFrame:
         log.warning(f"[{name}] 缺少 {field} 数据")
         return pd.DataFrame()
     mask = build_investable_mask(start=start, end=end, freq="D")
-    x = apply_universe(x, mask)
-    inv = 1.0 / x.where(x > 0)
-    return preprocess(to_monthly(inv, method="last"))
+    # 先取月末值再过滤（核对 P4 / S3-A404）：原先逐日 x > 0 过滤后取月末，月末那天 ≤ 0 时会回退到
+    # 月内更早的正值日；现与 calc_pe_ttm 一致，同日、不回退
+    x_m = to_monthly(apply_universe(x, mask), method="last")
+    return _pp(1.0 / x_m.where(x_m > 0))
 
 
 def calc_ep(start=None, end=None) -> pd.DataFrame:
@@ -475,8 +529,8 @@ def calc_ep_lsy(start=None, end=None) -> pd.DataFrame:
         log.warning("[ep_lsy] 缺少 pe_ttm_deducted 数据")
         return pd.DataFrame()
     mask = build_investable_mask(start=start, end=end, freq="D")
-    pe = apply_universe(pe, mask)
-    return preprocess(to_monthly(1.0 / pe.where(pe != 0), method="last"))
+    pe_m = to_monthly(apply_universe(pe, mask), method="last")      # 先取月末值再取倒数（P4，统一写法）
+    return _pp(1.0 / pe_m.where(pe_m != 0))
 
 
 def calc_sp(start=None, end=None) -> pd.DataFrame:
@@ -503,4 +557,4 @@ def calc_pb_chg_12(start=None, end=None) -> pd.DataFrame:
     pb_m = to_monthly(apply_universe(pb, mask), method="last")
     pb_m = pb_m.where(pb_m > 0)                      # 当期 PB ≤ 0 置 NaN
     prev = pb_m.shift(12)                            # 12 个月前同样已置 NaN（> 0 才保留）
-    return preprocess(pb_m / prev - 1)
+    return _pp(pb_m / prev - 1)

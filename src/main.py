@@ -289,7 +289,7 @@ FACTOR_FLAGS = {
     "ap_beta4":                  True,    # AP β4（流动性 vs 市场收益）
     "ap_beta5":                  True,    # AP β5 = β2 − β3 − β4（净流动性）
 
-    # ── ★ 2026-08-18 特征扩充（src/factors/expansion.py，22 个）───────────
+    # ── ★ 2026-08-18 特征扩充（src/factors/expansion.py，现 25 个）────────
     # 为 ML 面板准备特征宽度。入选标准：GKX/JKP 有清晰构建方法 + Choice
     # 现有字段可构建 + **不做估值反推**（财报数据优先，没有就不做）。
     # 动量 / 反转族
@@ -324,7 +324,7 @@ FACTOR_FLAGS = {
     "age":                       True,
     # 估值比率的时序变换（仅变换，无反推）
     "ep":                        True,
-    "ep_lsy":                    True,   # LSY 口径 EP：最新报告期年化扣非（财汇），负值保留
+    "ep_lsy":                    True,   # LSY 口径 EP：TTM 扣非（财汇 PETTMNPAAEI），负值保留
     "sp":                        True,
     "pb_chg_12":                 True,
     # ── ★ 2026-10-03 会计因子（src/factors/accounting.py，48 个，财汇 PIT 报表）──
